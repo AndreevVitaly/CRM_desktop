@@ -130,7 +130,7 @@ class KmPage(QWidget):
         colors = get_colors()
 
         table = QTableWidget()
-        table.setColumnCount(10)
+        table.setColumnCount(9)
         table.setHorizontalHeaderLabels(
             [
                 "№",
@@ -139,7 +139,6 @@ class KmPage(QWidget):
                 "№ документа",
                 "Должность",
                 "ФИО",
-                "Дата рождения",
                 "Место работы",
                 "Суть информации",
                 "Принятые меры",
@@ -154,9 +153,8 @@ class KmPage(QWidget):
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(8, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(9, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(7, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(8, QHeaderView.ResizeMode.ResizeToContents)
 
         table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -214,24 +212,20 @@ class KmPage(QWidget):
             # ФИО
             self.table.setItem(row, 5, QTableWidgetItem(record.full_name or "—"))
 
-            # Дата рождения
-            birth_date = record.birth_date.strftime("%d.%m.%Y") if record.birth_date else "—"
-            self.table.setItem(row, 6, QTableWidgetItem(birth_date))
-
             # Место работы
-            self.table.setItem(row, 7, QTableWidgetItem(record.workplace or "—"))
+            self.table.setItem(row, 6, QTableWidgetItem(record.workplace or "—"))
 
             # Суть информации
             info_essence = record.info_essence or "—"
             if len(info_essence) > 50:
                 info_essence = info_essence[:50] + "..."
-            self.table.setItem(row, 8, QTableWidgetItem(info_essence))
+            self.table.setItem(row, 7, QTableWidgetItem(info_essence))
 
             # Принятые меры
             measures = record.measures_taken or "—"
             if len(measures) > 50:
                 measures = measures[:50] + "..."
-            self.table.setItem(row, 9, QTableWidgetItem(measures))
+            self.table.setItem(row, 8, QTableWidgetItem(measures))
 
         self.update_count_label(len(filtered_records))
 

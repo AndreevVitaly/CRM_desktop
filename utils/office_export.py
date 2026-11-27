@@ -756,14 +756,13 @@ def _insert_informants_table(paragraph, informants: list[EncounterInformant]):
 
     from docx.shared import Inches
 
-    table = paragraph._parent.add_table(rows=1, cols=5, width=Inches(6.5))
+    table = paragraph._parent.add_table(rows=1, cols=4, width=Inches(6.5))
     table.style = "Table Grid"
     paragraph._p.addnext(table._tbl)
 
     headers = [
         "ФИО",
         "Должность",
-        "Дата рождения",
         "Место работы",
         "Суть информации / меры",
     ]
@@ -774,10 +773,9 @@ def _insert_informants_table(paragraph, informants: list[EncounterInformant]):
         row = table.add_row().cells
         _set_cell_text(row[0], informant.full_name or "—", run_properties)
         _set_cell_text(row[1], informant.position or "—", run_properties)
-        _set_cell_text(row[2], _format_date(informant.birth_date), run_properties)
-        _set_cell_text(row[3], informant.workplace or "—", run_properties)
+        _set_cell_text(row[2], informant.workplace or "—", run_properties)
         _set_cell_text(
-            row[4],
+            row[3],
             _join_lines(informant.info_essence, informant.measures_taken),
             run_properties,
         )

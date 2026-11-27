@@ -190,9 +190,21 @@ class EventFormDialog(QDialog):
             )
         )
 
-        if self.event.event_time:
+        event_time = self.event.event_time
+        if isinstance(event_time, str):
+            raw_event_time = event_time.strip()
+            parsed_event_time = None
+            for fmt in ("%H:%M:%S.%f", "%H:%M:%S", "%H:%M"):
+                try:
+                    parsed_event_time = datetime.strptime(raw_event_time, fmt).time()
+                    break
+                except ValueError:
+                    continue
+            event_time = parsed_event_time
+
+        if event_time:
             self.time_input.setTime(
-                QTime(self.event.event_time.hour, self.event.event_time.minute)
+                QTime(event_time.hour, event_time.minute)
             )
 
         if self.event.department:

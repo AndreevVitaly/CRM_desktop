@@ -142,6 +142,15 @@ class PatientsPage(QWidget):
         self.department_combo.setFixedHeight(34)
         self.department_combo.setStyleSheet(self._filter_combo_style())
         self.department_combo.currentIndexChanged.connect(self._on_department_changed)
+
+        if self.user.role == User.ROLE_DOCTOR:
+            self.department_combo.blockSignals(True)
+            department_index = self.department_combo.findData(self.user.department)
+            if department_index >= 0:
+                self.department_combo.setCurrentIndex(department_index)
+            self.department_combo.blockSignals(False)
+            self.department_combo.setEnabled(False)
+
         filters_layout.addWidget(self.department_combo)
 
         self.doctor_combo = QComboBox()
@@ -154,6 +163,10 @@ class PatientsPage(QWidget):
         filters_layout.addWidget(self.doctor_combo)
         self._populate_doctor_filter()
 
+        if self.user.role == User.ROLE_DOCTOR:
+            self.department_combo.setVisible(False)
+            self.doctor_combo.setVisible(False)
+
         # Отделение (для LEAD, NUR)
         if self.user.role == User.ROLE_LEAD:
             dept_label = QLabel(self.user.department_display)
@@ -163,7 +176,12 @@ class PatientsPage(QWidget):
         filters_layout.addStretch()
 
         # Кнопка добавления (ADMIN, REG, LEAD)
-        if self.user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR, User.ROLE_LEAD):
+        if self.user.role in (
+            User.ROLE_ADMIN,
+            User.ROLE_REGISTRAR,
+            User.ROLE_LEAD,
+            User.ROLE_DOCTOR,
+        ):
             add_btn = QPushButton("Добавить в категорию АА")
             add_btn.setObjectName("filterButton")
             add_btn.setFixedHeight(34)
@@ -290,17 +308,15 @@ class PatientsPage(QWidget):
         colors = get_colors()
 
         table = QTableWidget()
-        table.setColumnCount(8)
+        table.setColumnCount(6)
         table.setHorizontalHeaderLabels(
             [
                 "Позывной",
                 "Личный номер",
-                "Дата рождения",
                 "Пол",
                 "Тип",
                 "Отделение",
                 "Работник",
-                "Телефон",
             ]
         )
 
@@ -311,8 +327,6 @@ class PatientsPage(QWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
 
         table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
@@ -387,15 +401,10 @@ class PatientsPage(QWidget):
             # Личный номер
             self.table.setItem(row, 1, QTableWidgetItem(patient.personal_number or "—"))
 
-            # Дата рождения
-            self.table.setItem(
-                row, 2, QTableWidgetItem(patient.birth_date.strftime("%d.%m.%Y"))
-            )
-
             # Пол
             gender_dict = {"M": "М", "F": "Ж"}
             self.table.setItem(
-                row, 3, QTableWidgetItem(gender_dict.get(patient.gender, ""))
+                row, 2, QTableWidgetItem(gender_dict.get(patient.gender, ""))
             )
 
             # Тип
@@ -408,17 +417,14 @@ class PatientsPage(QWidget):
                 type_dict.get(patient.patient_type, "")
             )
             mark_category_item(category_item, patient.patient_type)
-            self.table.setItem(row, 4, category_item)
+            self.table.setItem(row, 3, category_item)
 
             # Отделение
-            self.table.setItem(row, 5, QTableWidgetItem(patient.department_display))
+            self.table.setItem(row, 4, QTableWidgetItem(patient.department_display))
 
             # Работник
             doctor_name = patient.doctor.full_name if patient.doctor else "—"
-            self.table.setItem(row, 6, QTableWidgetItem(doctor_name))
-
-            # Телефон
-            self.table.setItem(row, 7, QTableWidgetItem(patient.phone or "—"))
+            self.table.setItem(row, 5, QTableWidgetItem(doctor_name))
 
     def _on_search_changed(self, text: str):
         """Изменение поиска"""
@@ -451,7 +457,9 @@ class PatientsPage(QWidget):
 
         self.doctor_combo.blockSignals(True)
         self.doctor_combo.clear()
-        self.doctor_combo.addItem("Все работники", 0)
+
+        if self.user.role != User.ROLE_DOCTOR:
+            self.doctor_combo.addItem("Все работники", 0)
 
         doctors = User.get_by_role(User.ROLE_DOCTOR)
         if selected_dept:
@@ -465,7 +473,11 @@ class PatientsPage(QWidget):
             self.doctor_combo.addItem(doctor.full_name or doctor.username, doctor.id)
 
         index = self.doctor_combo.findData(current_doctor)
-        self.doctor_combo.setCurrentIndex(index if index >= 0 else 0)
+        if self.user.role == User.ROLE_DOCTOR:
+            self.doctor_combo.setCurrentIndex(index if index >= 0 else 0)
+            self.doctor_combo.setEnabled(False)
+        else:
+            self.doctor_combo.setCurrentIndex(index if index >= 0 else 0)
         self.doctor_combo.blockSignals(False)
 
     def _reset_filters(self):
@@ -708,10 +720,9 @@ class PatientsPage(QWidget):
 
 Выдана {patient.full_name}
 
-Дата рождения: {patient.birth_date.strftime("%d.%m.%Y")}
 Пол: {"Мужской" if patient.gender == "M" else "Женский"}
 Отделение: {patient.department_display}
-{f"Лечащий работник: {patient.doctor.full_name}" if patient.doctor else ""}
+{f"Работник: {patient.doctor.full_name}" if patient.doctor else ""}
 {f"Место размещения: {patient.facility.name}" if patient.facility else ""}
 
 Дана в том, что категория АА действительно проходит лечение в нашем учреждении.

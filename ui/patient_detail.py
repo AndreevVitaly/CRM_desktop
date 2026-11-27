@@ -270,8 +270,8 @@ class EncounterViewDialog(QDialog):
         layout.addWidget(self._section_title("О ком сообщил источник"))
 
         table = QTableWidget()
-        table.setColumnCount(5)
-        table.setHorizontalHeaderLabels(["ФИО", "Должность", "Дата рождения", "Место работы", "Суть информации / меры"])
+        table.setColumnCount(4)
+        table.setHorizontalHeaderLabels(["ФИО", "Должность", "Место работы", "Суть информации / меры"])
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         table.verticalHeader().setVisible(False)
@@ -281,18 +281,16 @@ class EncounterViewDialog(QDialog):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
 
         informants = EncounterInformant.get_by_encounter(self.encounter.id) if self.encounter.id else []
         table.setRowCount(len(informants) if informants else 1)
         if not informants:
-            table.setSpan(0, 0, 1, 5)
+            table.setSpan(0, 0, 1, 4)
             table.setItem(0, 0, QTableWidgetItem("—"))
         for row, item in enumerate(informants):
-            birth_date = item.birth_date.strftime("%d.%m.%Y") if item.birth_date else "—"
             info = "\n".join(part for part in (item.info_essence, item.measures_taken) if part) or "—"
-            values = [item.full_name or "—", item.position or "—", birth_date, item.workplace or "—", info]
+            values = [item.full_name or "—", item.position or "—", item.workplace or "—", info]
             for column, value in enumerate(values):
                 cell = QTableWidgetItem(value)
                 table.setItem(row, column, cell)
@@ -595,15 +593,13 @@ class PatientDetailDialog(QDialog):
             ),
             ("Позывной:", self.patient.callsign or "—"),
             ("Личный номер:", self.patient.personal_number or "—"),
-            ("Дата рождения:", self.patient.birth_date.strftime("%d.%m.%Y")),
-            ("Возраст:", f"{self.patient.age} лет"),
             (
                 "Пол:",
                 {"M": "Мужской", "F": "Женский"}.get(self.patient.gender, "—"),
             ),
             ("Отделение:", self.patient.department_display or "—"),
             (
-                "Лечащий работник:",
+                "Работник:",
                 self.patient.doctor.full_name if self.patient.doctor else "Не назначен",
             ),
         ]
@@ -625,8 +621,6 @@ class PatientDetailDialog(QDialog):
         row_contacts = 0
         col = 2
         contact_fields = [
-            ("Телефон:", self.patient.phone or "—"),
-            ("Адрес:", self.patient.address or "—"),
             ("Контакт для связи:", self.patient.emergency_contact or "—"),
         ]
 

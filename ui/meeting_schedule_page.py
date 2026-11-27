@@ -239,12 +239,12 @@ class MeetingSchedulePage(QWidget):
         self.department_combo = QComboBox()
         self.department_combo.setFrame(False)
         self.department_combo.setObjectName("filterCombo")
-        self.department_combo.addItem("Все отделения", "")
-        if self.user.role in (User.ROLE_LEAD, User.ROLE_NURSE):
+        if self.user.role in (User.ROLE_LEAD, User.ROLE_NURSE, User.ROLE_DOCTOR):
             self.department_combo.addItem(self.user.department_display, self.user.department)
-            self.department_combo.setCurrentIndex(1)
+            self.department_combo.setCurrentIndex(0)
             self.department_combo.setEnabled(False)
         else:
+            self.department_combo.addItem("Все отделения", "")
             for dept_code, dept_name in get_department_choices(include_inactive=False):
                 self.department_combo.addItem(dept_name, dept_code)
         self.department_combo.setFixedWidth(190)
@@ -262,6 +262,10 @@ class MeetingSchedulePage(QWidget):
         self.doctor_combo.currentIndexChanged.connect(self._on_filter_changed)
         top.addWidget(self.doctor_combo)
         self._populate_doctor_filter()
+
+        if self.user.role == User.ROLE_DOCTOR:
+            self.department_combo.setVisible(False)
+            self.doctor_combo.setVisible(False)
 
         top.addStretch()
 
@@ -523,7 +527,7 @@ class MeetingSchedulePage(QWidget):
 
     def _doctor_activity_patient_ids(self) -> set[int]:
         # Не добавляем пациентов только из-за чужих отметок в графике.
-        # В записи расписания хранится врач, которому принадлежит отметка.
+        # В записи расписания хранится работник, которому принадлежит отметка.
         return {
             patient_id
             for (patient_id, _), entry in self.schedule.items()

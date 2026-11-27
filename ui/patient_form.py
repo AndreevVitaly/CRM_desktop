@@ -145,14 +145,6 @@ class PatientFormDialog(QDialog):
         )
         layout.addRow("Личный номер*", self.personal_number_input)
 
-        # Дата рождения
-        self.birth_date_input = PulsarDateEdit()
-        self.birth_date_input.setCalendarPopup(True)
-        configure_date_edit(self.birth_date_input)
-        self.birth_date_input.setDate(QDate.currentDate().addYears(-18))
-        self.birth_date_input.setDisplayFormat("dd.MM.yyyy")
-        layout.addRow("Дата рождения*", self.birth_date_input)
-
         # Пол
         self.gender_combo = QComboBox()
         self.gender_combo.setFrame(False)
@@ -174,7 +166,7 @@ class PatientFormDialog(QDialog):
             self.dept_combo.addItem(label, value)
 
         # Ограничение по отделению для LEAD
-        if self.user.role == User.ROLE_LEAD:
+        if self.user.role in (User.ROLE_LEAD, User.ROLE_DOCTOR):
             self.dept_combo.setCurrentText(self.user.department_display)
             self.dept_combo.setEnabled(False)
 
@@ -194,14 +186,8 @@ class PatientFormDialog(QDialog):
         )
         layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
-        self.phone_input = QLineEdit()
-        self.phone_input.setPlaceholderText("+7 (___) ___-__-__")
-        layout.addRow("Телефон", self.phone_input)
 
 
-        self.address_input = QLineEdit()
-        self.address_input.setPlaceholderText("Адрес проживания")
-        layout.addRow("Адрес", self.address_input)
 
         self.emergency_input = QLineEdit()
         self.emergency_input.setPlaceholderText("ФИО, телефон")
@@ -342,7 +328,12 @@ class PatientFormDialog(QDialog):
         layout.addRow("Учреждение", self.facility_combo)
 
         # Работник (только для ADMIN, REG, LEAD)
-        if self.user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR, User.ROLE_LEAD):
+        if self.user.role in (
+            User.ROLE_ADMIN,
+            User.ROLE_REGISTRAR,
+            User.ROLE_LEAD,
+            User.ROLE_DOCTOR,
+        ):
             self.doctor_combo = QComboBox()
             self.doctor_combo.setFrame(False)
             self._populate_doctor_combo()
@@ -350,13 +341,19 @@ class PatientFormDialog(QDialog):
                 lambda _index: self._populate_doctor_combo()
             )
 
-            layout.addRow("Лечащий работник*", self.doctor_combo)
+            if self.user.role == User.ROLE_DOCTOR:
+                doctor_index = self.doctor_combo.findData(self.user.id)
+                if doctor_index >= 0:
+                    self.doctor_combo.setCurrentIndex(doctor_index)
+                self.doctor_combo.setEnabled(False)
+
+            layout.addRow("Работник*", self.doctor_combo)
 
         group.setLayout(layout)
         return group
 
     def _selected_department(self) -> str:
-        if self.user.role == User.ROLE_LEAD:
+        if self.user.role in (User.ROLE_LEAD, User.ROLE_DOCTOR):
             return self.user.department or ""
         return self.dept_combo.currentData() or ""
 
@@ -387,13 +384,6 @@ class PatientFormDialog(QDialog):
         # Личные данные
         self.callsign_input.setText(self.patient.callsign or "")
         self.personal_number_input.setText(self.patient.personal_number or "")
-        self.birth_date_input.setDate(
-            QDate(
-                self.patient.birth_date.year,
-                self.patient.birth_date.month,
-                self.patient.birth_date.day,
-            )
-        )
         self.gender_combo.setCurrentText(
             "Мужской" if self.patient.gender == "M" else "Женский"
         )
@@ -412,8 +402,6 @@ class PatientFormDialog(QDialog):
             self.dept_combo.setCurrentIndex(dept_index)
 
         # Контакты
-        self.phone_input.setText(self.patient.phone or "")
-        self.address_input.setText(self.patient.address or "")
         self.emergency_input.setText(self.patient.emergency_contact or "")
 
         # Документы
@@ -485,7 +473,7 @@ class PatientFormDialog(QDialog):
             return
 
         if hasattr(self, "doctor_combo") and not self.doctor_combo.currentData():
-            QMessageBox.warning(self, "Ошибка", "Выберите лечащего работника")
+            QMessageBox.warning(self, "Ошибка", "Выберите работника")
             return
 
         selected_department = self.dept_combo.currentData()
@@ -496,7 +484,7 @@ class PatientFormDialog(QDialog):
                 QMessageBox.warning(
                     self,
                     "Ошибка",
-                    "Лечащий работник должен относиться к выбранному отделению",
+                    "Работник должен относиться к выбранному отделению",
                 )
                 return
 
@@ -506,13 +494,10 @@ class PatientFormDialog(QDialog):
 
         self.patient.callsign = self.callsign_input.text().strip()
         self.patient.personal_number = self.personal_number_input.text().strip()
-        self.patient.birth_date = self.birth_date_input.date().toPyDate()
         self.patient.gender = self.gender_combo.currentData()
         self.patient.patient_type = self.type_combo.currentData()
         self.patient.department = self.dept_combo.currentData()
 
-        self.patient.phone = self.phone_input.text().strip()
-        self.patient.address = self.address_input.text().strip()
         self.patient.emergency_contact = self.emergency_input.text().strip()
 
         self.patient.document_id = self.document_id_input.text().strip()
@@ -547,7 +532,7 @@ class PatientFormDialog(QDialog):
             self.patient.doctor_id = doctor_id if doctor_id else None
 
         # Проверка прав
-        if self.user.role == User.ROLE_LEAD:
+        if self.user.role in (User.ROLE_LEAD, User.ROLE_DOCTOR):
             if self.patient.department != self.user.department:
                 QMessageBox.warning(
                     self,

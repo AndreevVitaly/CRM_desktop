@@ -72,14 +72,6 @@ class EncounterInformantDialog(QDialog):
         self.full_name_input.setPlaceholderText("Введите ФИО")
         form_layout.addRow("ФИО", self.full_name_input)
 
-        # Дата рождения
-        self.birth_date_input = PulsarDateEdit()
-        self.birth_date_input.setCalendarPopup(True)
-        configure_date_edit(self.birth_date_input)
-        self.birth_date_input.setDate(QDate.currentDate())
-        self.birth_date_input.setDisplayFormat("dd.MM.yyyy")
-        form_layout.addRow("Дата рождения", self.birth_date_input)
-
         # Место работы
         self.workplace_input = QLineEdit()
         self.workplace_input.setPlaceholderText("Введите место работы")
@@ -128,14 +120,6 @@ class EncounterInformantDialog(QDialog):
         """Заполнение данными информатора"""
         self.position_input.setText(self.informant.position or "")
         self.full_name_input.setText(self.informant.full_name or "")
-        if self.informant.birth_date:
-            self.birth_date_input.setDate(
-                QDate(
-                    self.informant.birth_date.year,
-                    self.informant.birth_date.month,
-                    self.informant.birth_date.day,
-                )
-            )
         self.workplace_input.setText(self.informant.workplace or "")
         self.info_essence_input.setPlainText(self.informant.info_essence or "")
         self.measures_taken_input.setPlainText(self.informant.measures_taken or "")
@@ -151,7 +135,6 @@ class EncounterInformantDialog(QDialog):
 
         self.informant.position = self.position_input.text().strip()
         self.informant.full_name = self.full_name_input.text().strip()
-        self.informant.birth_date = self.birth_date_input.date().toPyDate()
         self.informant.workplace = self.workplace_input.text().strip()
         self.informant.info_essence = self.info_essence_input.toPlainText().strip()
         self.informant.measures_taken = self.measures_taken_input.toPlainText().strip()
@@ -622,12 +605,11 @@ class EncounterEditDialog(QDialog):
 
         # Таблица информаторов
         self.informants_table = QTableWidget()
-        self.informants_table.setColumnCount(6)
+        self.informants_table.setColumnCount(5)
         self.informants_table.setHorizontalHeaderLabels(
             [
                 "Должность",
                 "ФИО",
-                "Дата рождения",
                 "Место работы",
                 "Суть информации",
                 "Принятые меры",
@@ -1129,21 +1111,14 @@ class EncounterEditDialog(QDialog):
                 row, 1, QTableWidgetItem(informant.full_name or "—")
             )
 
-            birth_date = (
-                informant.birth_date.strftime("%d.%m.%Y")
-                if informant.birth_date
-                else "—"
-            )
-            self.informants_table.setItem(row, 2, QTableWidgetItem(birth_date))
-
             self.informants_table.setItem(
-                row, 3, QTableWidgetItem(informant.workplace or "—")
+                row, 2, QTableWidgetItem(informant.workplace or "—")
             )
             self.informants_table.setItem(
-                row, 4, QTableWidgetItem(informant.info_essence or "—")
+                row, 3, QTableWidgetItem(informant.info_essence or "—")
             )
             self.informants_table.setItem(
-                row, 5, QTableWidgetItem(informant.measures_taken or "—")
+                row, 4, QTableWidgetItem(informant.measures_taken or "—")
             )
 
     def _add_informant(self):

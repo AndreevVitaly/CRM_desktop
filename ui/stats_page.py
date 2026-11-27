@@ -174,13 +174,13 @@ class StatsPage(QWidget):
 
         self.dept_combo = QComboBox()
         self.dept_combo.setFrame(False)
-        self.dept_combo.addItem("Все отделения", "")
 
         # Ограничение по отделению
-        if self.user.role in (User.ROLE_LEAD, User.ROLE_DOCTOR):
+        if self.user.role in (User.ROLE_LEAD, User.ROLE_DOCTOR, User.ROLE_NURSE):
             self.dept_combo.addItem(self.user.department_display, self.user.department)
             self.dept_combo.setEnabled(False)
         else:
+            self.dept_combo.addItem("Все отделения", "")
             for value, label in get_department_choices():
                 self.dept_combo.addItem(label, value)
 
@@ -189,6 +189,9 @@ class StatsPage(QWidget):
         self.dept_combo.setStyleSheet(f"font-size: {FONTS['size_medium']}pt;")
         self.dept_combo.currentIndexChanged.connect(self._load_stats)
         layout.addWidget(self.dept_combo)
+
+        if self.user.role == User.ROLE_DOCTOR:
+            self.dept_combo.setVisible(False)
 
         layout.addStretch()
 

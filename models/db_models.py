@@ -1689,7 +1689,7 @@ class Patient:
                 and doctor.department != self.department
             ):
                 raise ValueError(
-                    "Лечащий работник и категория АА должны относиться к одному отделению"
+                    "Работник и категория АА должны относиться к одному отделению"
                 )
         self.updated_at = datetime.now()
         cursor = db.execute(
@@ -3534,6 +3534,21 @@ class Event:
     def save(self, user: Optional[User] = None):
         if user and self.created_by_id is None:
             self.created_by_id = user.id
+
+        # Формы и старые записи могут передать время строкой. Нормализуем
+        # значение перед сериализацией, чтобы сохранение не зависело от
+        # способа открытия события.
+        if isinstance(self.event_time, str):
+            value = self.event_time.strip()
+            parsed_time = None
+            for fmt in ("%H:%M:%S.%f", "%H:%M:%S", "%H:%M"):
+                try:
+                    parsed_time = datetime.strptime(value, fmt).time()
+                    break
+                except ValueError:
+                    continue
+            self.event_time = parsed_time
+
         cursor = db.execute(
             """
             INSERT OR REPLACE INTO events
@@ -4066,12 +4081,9 @@ class KmRecord:
                 User.ROLE_DOCTOR,
             ):
                 return []
-            if user.role == User.ROLE_LEAD:
+            if user.role in (User.ROLE_LEAD, User.ROLE_DOCTOR):
                 query += " AND (ep.department = ? OR dp.department = ?)"
                 params.extend([user.department, user.department])
-            elif user.role == User.ROLE_DOCTOR:
-                query += " AND (e.doctor_id = ? OR d.author_id = ? OR ep.doctor_id = ? OR dp.doctor_id = ?)"
-                params.extend([user.id, user.id, user.id, user.id])
 
         query += " ORDER BY k.created_at DESC"
         rows = db.fetchall(query, tuple(params))
@@ -4311,7 +4323,7 @@ def create_test_data():
             patient_type=ptype,
             department=dept,
             # Тестовые данные не должны зависеть от последовательности ID
-            # пользователей: назначаем врача по отделению.
+            # пользователей: назначаем работника по отделению.
             doctor_id=doctors_by_department.get(dept) if doc_id is not None else None,
             facility_id=fac_id,
             phone=phone,
