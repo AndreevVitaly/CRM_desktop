@@ -394,6 +394,7 @@ class PatientDetailDialog(QDialog):
             self.tabs.addTab(self._create_plan_tab(), "План")
             self.tabs.addTab(self._create_documents_tab(), "Документы")
             self.tabs.addTab(self._create_log_tab(), "Журнал")
+            self.tabs.currentChanged.connect(self._on_detail_tab_changed)
 
             layout.addWidget(self.tabs, 1)
 
@@ -1238,6 +1239,9 @@ class PatientDetailDialog(QDialog):
         self.plans_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.plans_table.verticalHeader().setVisible(False)
         self.plans_table.setShowGrid(False)
+        self.plans_table.setMinimumHeight(120)
+        self.plans_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.plans_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.plans_table.setMaximumHeight(200)
         self.plans_table.selectionModel().selectionChanged.connect(
             self._on_plan_selected
@@ -1269,6 +1273,9 @@ class PatientDetailDialog(QDialog):
         self.plan_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.plan_table.verticalHeader().setVisible(False)
         self.plan_table.setShowGrid(False)
+        self.plan_table.setMinimumHeight(160)
+        self.plan_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.plan_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         layout.addWidget(self.plan_table, 1)
 
@@ -1302,7 +1309,14 @@ class PatientDetailDialog(QDialog):
         self._load_plan_items()
 
         widget.setLayout(layout)
-        return widget
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setWidget(widget)
+        return scroll
 
     def _open_plan_work_from_double_click(self, index):
         """Открытие окна работы с планом по двойному клику"""
@@ -1628,6 +1642,18 @@ class PatientDetailDialog(QDialog):
         self._load_documents()
         self._load_encounters()
         self._load_plans()
+
+    def _on_detail_tab_changed(self, index: int):
+        """Обновить содержимое вкладки при возвращении к ней."""
+        if index == 1:
+            self._load_encounters()
+        elif index == 2:
+            self._load_plans()
+            self._refresh_plan_items()
+        elif index == 3:
+            self._load_documents()
+        elif index == 4:
+            self._load_log()
 
     def _edit_document(self):
         """Редактирование документа"""
