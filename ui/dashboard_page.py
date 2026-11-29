@@ -11,13 +11,26 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QScrollArea,
     QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
 )
-from PyQt6.QtCore import Qt, QEvent
+from PyQt6.QtCore import Qt, QEvent, QDate
 from PyQt6.QtGui import QFont, QEnterEvent
 from datetime import datetime, timedelta
 
-from models.db_models import User, Patient, Encounter, Event, Facility
+from models.db_models import (
+    User,
+    Patient,
+    Encounter,
+    Event,
+    Facility,
+    Document,
+    DOCUMENT_TYPE_PLAN,
+    TreatmentPlanItem,
+)
 from ui.styles import get_colors, FONTS, RADIUS
+from ui.calendar_style import PulsarDateEdit, configure_date_edit
 
 
 class KPICard(QFrame):
@@ -124,6 +137,218 @@ class KPICard(QFrame):
             self.subtitle_label.setStyleSheet(self._get_subtitle_stylesheet())
 
 
+class CalendarPanel(QFrame):
+    """Календарь рабочего дня с режимами день/неделя/месяц."""
+
+    def __init__(self, user: User):
+        super().__init__()
+        self.user = user
+        self.mode = "day"
+        self.selected_date = datetime.now().date()
+        self.setObjectName("dashboardCalendar")
+        self._init_ui()
+        self._load_events()
+
+    def _init_ui(self):
+        colors = get_colors()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
+
+        top = QHBoxLayout()
+        title = QLabel("Календарь рабочего места")
+        title.setObjectName("sectionTitle")
+        top.addWidget(title)
+        top.addStretch()
+
+        for label, mode in (("День", "day"), ("Неделя", "week"), ("Месяц", "month")):
+            button = QPushButton(label)
+            button.setObjectName("calendarModeButton")
+            button.setCheckable(True)
+            button.setMinimumWidth(82)
+            button.setFixedHeight(32)
+            button.clicked.connect(lambda _checked=False, value=mode: self._set_mode(value))
+            top.addWidget(button)
+            setattr(self, f"{mode}_button", button)
+
+        self.day_input = PulsarDateEdit()
+        self.day_input.setObjectName("calendarDateEdit")
+        configure_date_edit(self.day_input)
+        self.day_input.setDisplayFormat("dd.MM.yyyy")
+        self.day_input.setDate(QDate.currentDate())
+        self.day_input.setFixedSize(132, 32)
+        self.day_input.dateChanged.connect(self._date_changed)
+        top.addWidget(self.day_input)
+
+        for label, delta in (("‹", -1), ("›", 1)):
+            button = QPushButton(label)
+            button.setObjectName("calendarNavButton")
+            button.setFixedSize(32, 32)
+            button.clicked.connect(lambda _checked=False, value=delta: self._shift_date(value))
+            top.addWidget(button)
+
+        layout.addLayout(top)
+
+        self.caption = QLabel()
+        self.caption.setObjectName("muted")
+        layout.addWidget(self.caption)
+
+        self.table = QTableWidget()
+        self.table.setColumnCount(6)
+        self.table.setHorizontalHeaderLabels(
+            ["Дата", "Время", "Раздел", "Отделение", "Категория АА", "Событие"]
+        )
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setAlternatingRowColors(True)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        layout.addWidget(self.table, 1)
+        self._apply_style(colors)
+
+    def _apply_style(self, colors):
+        self.setStyleSheet(
+            f"""
+            QFrame#dashboardCalendar {{
+                background: {colors['surface']};
+                border: 1px solid {colors['line']};
+                border-radius: {RADIUS['lg']}px;
+            }}
+            QFrame#dashboardCalendar QLabel {{ background: transparent; color: {colors['text']}; }}
+            QFrame#dashboardCalendar QLabel#muted {{ color: {colors['text_muted']}; }}
+            QFrame#dashboardCalendar QPushButton#calendarModeButton,
+            QFrame#dashboardCalendar QPushButton#calendarNavButton,
+            QFrame#dashboardCalendar QDateEdit {{
+                background: {colors['surface']};
+                color: {colors['text']};
+                border: 1px solid {colors['line']};
+                border-radius: {RADIUS['sm']}px;
+                padding: 4px 8px;
+            }}
+            QFrame#dashboardCalendar QPushButton#calendarModeButton:hover,
+            QFrame#dashboardCalendar QPushButton#calendarNavButton:hover,
+            QFrame#dashboardCalendar QDateEdit:hover {{
+                border-color: {colors['accent']};
+                background: {colors['accent_light']};
+            }}
+            QFrame#dashboardCalendar QPushButton#calendarModeButton:checked {{
+                background: {colors['accent']};
+                color: #FFFFFF;
+                border-color: {colors['accent']};
+            }}
+            QFrame#dashboardCalendar QTableWidget {{
+                background: {colors['surface']};
+                color: {colors['text']};
+                border: 1px solid {colors['line']};
+                gridline-color: {colors['line']};
+                alternate-background-color: {colors['bg']};
+            }}
+            QFrame#dashboardCalendar QHeaderView::section {{
+                background: {colors['table_header_bg']};
+                color: {colors['text_muted']};
+                border: none;
+                padding: 6px;
+            }}
+            """
+        )
+
+    def _set_mode(self, mode: str):
+        self.mode = mode
+        self._load_events()
+
+    def _date_changed(self, value: QDate):
+        self.selected_date = value.toPyDate()
+        self._load_events()
+
+    def _shift_date(self, direction: int):
+        if self.mode == "day":
+            self.selected_date += timedelta(days=direction)
+        elif self.mode == "week":
+            self.selected_date += timedelta(days=7 * direction)
+        else:
+            month = self.selected_date.month - 1 + direction
+            year = self.selected_date.year + month // 12
+            month = month % 12 + 1
+            self.selected_date = self.selected_date.replace(year=year, month=month, day=1)
+        self.day_input.setDate(QDate(self.selected_date.year, self.selected_date.month, self.selected_date.day))
+        self._load_events()
+
+    def _date_range(self):
+        if self.mode == "day":
+            return self.selected_date, self.selected_date
+        if self.mode == "week":
+            start = self.selected_date - timedelta(days=self.selected_date.weekday())
+            return start, start + timedelta(days=6)
+        start = self.selected_date.replace(day=1)
+        if start.month == 12:
+            next_month = start.replace(year=start.year + 1, month=1)
+        else:
+            next_month = start.replace(month=start.month + 1)
+        return start, next_month - timedelta(days=1)
+
+    @staticmethod
+    def _format_calendar_time(value) -> str:
+        if not value:
+            return "—"
+        if hasattr(value, "strftime"):
+            return value.strftime("%H:%M")
+        text = str(value).strip()
+        return text[:5] if len(text) >= 5 else text
+
+    def _load_events(self):
+        start, end = self._date_range()
+        start_dt = datetime.combine(start, datetime.min.time())
+        end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
+        entries = []
+
+        for event in Event.get_all(user=self.user, date_from=start, date_to=end):
+            entries.append((event.event_date, event.event_time, "Мероприятие", event.department_display, "—", event.title, event.is_completed))
+
+        for encounter in Encounter.get_all(user=self.user, start_date=start_dt, end_date=end_dt):
+            patient = Patient.get_by_id(encounter.patient_id)
+            if patient:
+                entries.append((encounter.started_at.date(), encounter.started_at.time(), "Встреча", patient.department_display, patient.callsign, encounter.reason or "Встреча", encounter.status == Encounter.STATUS_FINISHED))
+
+        for document in Document.get_all(user=self.user):
+            if document.doc_type != DOCUMENT_TYPE_PLAN or not document.doc_date:
+                continue
+            patient = Patient.get_by_id(document.patient_id)
+            if start <= document.doc_date <= end:
+                entries.append((document.doc_date, None, "План", patient.department_display if patient else "—", patient.callsign if patient else "—", document.summary or document.doc_number or "План работы", False))
+
+            for plan_item in TreatmentPlanItem.get_by_plan(document.id):
+                if plan_item.due_date and start <= plan_item.due_date <= end:
+                    entries.append((plan_item.due_date, None, "Пункт плана", patient.department_display if patient else "—", patient.callsign if patient else "—", plan_item.event or "Пункт плана", plan_item.is_completed))
+
+        entries.sort(key=lambda item: (item[0], self._format_calendar_time(item[1]), item[2]))
+        self.table.setRowCount(0)
+        for item in entries:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            event_date = item[0].strftime("%d.%m") if hasattr(item[0], "strftime") else str(item[0])[:5]
+            values = [event_date, self._format_calendar_time(item[1]), item[2], item[3] or "—", item[4] or "—", item[5]]
+            for column, value in enumerate(values):
+                self.table.setItem(row, column, QTableWidgetItem(str(value)))
+
+        if self.mode == "day":
+            caption = self.selected_date.strftime("%d.%m.%Y")
+        else:
+            caption = f"{start.strftime('%d.%m.%Y')} — {end.strftime('%d.%m.%Y')}"
+        self.caption.setText(f"{caption} · мероприятий и планов: {len(entries)}")
+        for button, mode in ((self.day_button, "day"), (self.week_button, "week"), (self.month_button, "month")):
+            button.setChecked(mode == self.mode)
+
+    def update_styles(self):
+        self._apply_style(get_colors())
+
+
 class DashboardPage(QWidget):
     """Страница дашборда"""
 
@@ -157,6 +382,10 @@ class DashboardPage(QWidget):
         greeting = self._create_greeting()
         greeting.setAutoFillBackground(False)
         layout.addWidget(greeting)
+
+        # Основной календарь рабочего места
+        self.calendar_panel = CalendarPanel(self.user)
+        layout.addWidget(self.calendar_panel, 1)
 
         # KPI карточки
         stats_list = self._create_stats_list(self._get_kpi_data())
@@ -355,6 +584,9 @@ class DashboardPage(QWidget):
         # Обновляем все KPI карточки
         for card in self.findChildren(KPICard):
             card.update_styles()
+
+        if hasattr(self, "calendar_panel"):
+            self.calendar_panel.update_styles()
 
         # Обновляем кнопки быстрых действий
         for btn in self.findChildren(QPushButton, "actionButton"):
