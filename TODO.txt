@@ -431,26 +431,15 @@ sync_conflicts
 25.11.2026
 + добавить работкнику кнопку ДОобавить категорию АА
 + главный экран - категория АА, работник видит в окнах поиска все форматы записей БД, скорректировать 
-+ редактировать плнирование (выдает ошибку  Traceback (most recent call last):
-  File "c:\CRM\MED_Desktop\ui\planning_page.py", line 695, in <lambda>
-    status_action.triggered.connect(lambda: self._toggle_event(event_id))
-                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "c:\CRM\MED_Desktop\ui\planning_page.py", line 824, in _toggle_event
-    event.toggle()
-  File "c:\CRM\MED_Desktop\models\db_models.py", line 3655, in toggle
-    self.save()
-  File "c:\CRM\MED_Desktop\models\db_models.py", line 3550, in save
-    self.event_time.isoformat() if self.event_time else None,
-    ^^^^^^^^^^^^^^^^^^^^^^^^^
-AttributeError: 'str' object has no attribute 'isoformat')
++ редактировать плнирование 
 
 выводить на главный экран планы и меропрития с АА
 
 продумать использование школьного дневника
 
-убрать дату рождения и телефон и адрес
-Работник - работник
-пункты плана категории АА не видны и нельзя просмотреть
++ убрать дату рождения и телефон и адрес
++ Работник - работник
++ пункты плана категории АА не видны и нельзя просмотреть
 исправить выбор работника в категории 
-Запоздалая информация
-цифры не помещаются в графике встречь
++ Запоздалая информация, не сразу обновляется окно со встречами
++ цифры дней месяца не помещаются в графике встречь

@@ -43,6 +43,7 @@ SCHEDULE_STATUS_MARKER_WIDTH = 38
 SCHEDULE_STATUS_MARKER_HEIGHT = 34
 SCHEDULE_STATUS_MARKER_RADIUS = 8
 PATIENT_COLUMN_WIDTH = 230
+SCHEDULE_DAY_COLUMN_WIDTH = 38
 SCHEDULE_TOTAL_COLUMN_WIDTH = 70
 SCHEDULE_STATUS_COLORS = {
     PatientMeetingSchedule.STATUS_PLANNED: "#059669",
@@ -428,8 +429,9 @@ class MeetingSchedulePage(QWidget):
         table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectItems)
         table.setItemDelegate(ScheduleStatusDelegate(table))
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.horizontalHeader().setDefaultSectionSize(SCHEDULE_DAY_COLUMN_WIDTH)
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         table.customContextMenuRequested.connect(self._show_cell_menu)
         table.itemSelectionChanged.connect(self._sync_selection_from_schedule)
@@ -568,10 +570,14 @@ class MeetingSchedulePage(QWidget):
 
         header = self.schedule_table.horizontalHeader()
         for col in range(days_in_month):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
+            self.schedule_table.setColumnWidth(col, SCHEDULE_DAY_COLUMN_WIDTH)
         total_col = days_in_month
         header.setSectionResizeMode(total_col, QHeaderView.ResizeMode.Fixed)
         self.schedule_table.setColumnWidth(total_col, SCHEDULE_TOTAL_COLUMN_WIDTH)
+        self.schedule_table.setMinimumWidth(
+            days_in_month * SCHEDULE_DAY_COLUMN_WIDTH + SCHEDULE_TOTAL_COLUMN_WIDTH
+        )
 
         for patient in self.patients:
             row = self.patient_table.rowCount()
