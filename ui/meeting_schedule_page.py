@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from PyQt6 import sip
 
 from models.db_models import (
     DOCUMENT_TYPE_MEETING,
@@ -478,6 +479,11 @@ class MeetingSchedulePage(QWidget):
         self.doctor_filter = self.doctor_combo.currentData() or 0
 
     def _load_data(self):
+        # Диалог карточки может инициировать перестроение страницы. В этот
+        # момент старые дочерние Qt-объекты уже уничтожены, хотя Python-ссылка
+        # на страницу ещё существует.
+        if not self._filter_widgets_alive():
+            return
         self.doctor_filter = self.doctor_combo.currentData() or 0
         self.selected_month = self.month_combo.currentData()
         self.selected_year = self.year_combo.currentData()
@@ -526,6 +532,20 @@ class MeetingSchedulePage(QWidget):
             self.patients = self._filter_patients_by_status(self.patients)
 
         self._render_tables()
+
+    def _filter_widgets_alive(self) -> bool:
+        return all(
+            widget is not None and not sip.isdeleted(widget)
+            for widget in (
+                self.doctor_combo,
+                self.month_combo,
+                self.year_combo,
+                self.type_combo,
+                self.facility_combo,
+                self.department_combo,
+                self.status_combo,
+            )
+        )
 
     def _doctor_activity_patient_ids(self) -> set[int]:
         # Не добавляем пациентов только из-за чужих отметок в графике.
@@ -785,7 +805,8 @@ class MeetingSchedulePage(QWidget):
 
         dialog = PatientDetailDialog(self.user, patient_id)
         dialog.exec()
-        self._load_data()
+        if self._filter_widgets_alive():
+            self._load_data()
 
     def update_styles(self):
         self.setStyleSheet(get_main_stylesheet())

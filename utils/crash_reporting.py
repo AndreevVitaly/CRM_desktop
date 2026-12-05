@@ -18,12 +18,20 @@ class CrashReportResult:
 
 
 def _fallback_crash_log_paths() -> tuple[Path, ...]:
-    return (
-        Path(tempfile.gettempdir()).resolve()
-        / APP_DATA_DIRECTORY_NAME
-        / "crash.log",
-        Path.home().resolve() / "PULSAR_crash.log",
-    )
+    paths: list[Path] = []
+    try:
+        paths.append(
+            Path(tempfile.gettempdir()).resolve()
+            / APP_DATA_DIRECTORY_NAME
+            / "crash.log"
+        )
+    except Exception:
+        pass
+    try:
+        paths.append(Path.home().resolve() / "PULSAR_crash.log")
+    except Exception:
+        pass
+    return tuple(paths)
 
 
 def _build_report(error_message: str, occurred_at: datetime) -> str:
