@@ -402,11 +402,12 @@ class PatientDetailDialog(QDialog):
             buttons_layout = QHBoxLayout()
             buttons_layout.addStretch()
 
-            if self.user.role in (
+            can_manage_patient = self.user.role in (
                 User.ROLE_ADMIN,
                 User.ROLE_REGISTRAR,
                 User.ROLE_LEAD,
-            ):
+            ) or self.patient.doctor_id == self.user.id
+            if can_manage_patient:
                 edit_btn = QPushButton("Редактировать")
                 edit_btn.setObjectName("secondaryBtn")
                 edit_btn.setFixedHeight(40)
@@ -414,6 +415,17 @@ class PatientDetailDialog(QDialog):
                 edit_btn.setStyleSheet(self._get_dialog_button_style(colors))
                 edit_btn.clicked.connect(self._edit_patient)
                 buttons_layout.addWidget(edit_btn)
+
+            if self.user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR) or (
+                self.patient.doctor_id == self.user.id
+            ):
+                delete_btn = QPushButton("Удалить")
+                delete_btn.setObjectName("secondaryBtn")
+                delete_btn.setFixedHeight(40)
+                delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                delete_btn.setStyleSheet(self._get_dialog_button_style(colors))
+                delete_btn.clicked.connect(self._delete_patient)
+                buttons_layout.addWidget(delete_btn)
 
             close_btn = QPushButton("Закрыть")
             close_btn.setObjectName("secondaryBtn")
@@ -2264,6 +2276,21 @@ class PatientDetailDialog(QDialog):
         if dialog.exec():
             self.patient = Patient.get_by_id(self.patient.id)
             self.accept()
+
+    def _delete_patient(self):
+        """Мягко удаляет категорию АА, сохраняя историю связанных данных."""
+        reply = QMessageBox.question(
+            self,
+            "Удаление категории АА",
+            f"Удалить категорию АА «{self.patient.full_name}»?\n\n"
+            "Записи встреч, документов и графика сохранятся в истории.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        self.patient.delete()
+        self.accept()
 
     def _log_interaction(self, action: str, description: str):
         """Логирование взаимодействия"""

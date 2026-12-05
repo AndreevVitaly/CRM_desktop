@@ -28,6 +28,7 @@ from models.db_models import (
     Document,
     DOCUMENT_TYPE_PLAN,
     TreatmentPlanItem,
+    PatientMeetingSchedule,
 )
 from ui.styles import get_colors, FONTS, RADIUS
 from ui.calendar_style import PulsarDateEdit, configure_date_edit
@@ -140,11 +141,14 @@ class KPICard(QFrame):
 class CalendarPanel(QFrame):
     """Календарь рабочего дня с режимами день/неделя/месяц."""
 
-    def __init__(self, user: User):
+    def __init__(self, user: User, calendar_state=None):
         super().__init__()
         self.user = user
-        self.mode = "day"
-        self.selected_date = datetime.now().date()
+        self.calendar_state = calendar_state or {}
+        # На главном экране сразу показываем весь текущий месяц, чтобы
+        # пользователь видел план и встречи без дополнительного переключения.
+        self.mode = self.calendar_state.get("mode", "month")
+        self.selected_date = self.calendar_state.get("selected_date", datetime.now().date())
         self.setObjectName("dashboardCalendar")
         self._init_ui()
         self._load_events()
@@ -175,7 +179,13 @@ class CalendarPanel(QFrame):
         self.day_input.setObjectName("calendarDateEdit")
         configure_date_edit(self.day_input)
         self.day_input.setDisplayFormat("dd.MM.yyyy")
-        self.day_input.setDate(QDate.currentDate())
+        self.day_input.setDate(
+            QDate(
+                self.selected_date.year,
+                self.selected_date.month,
+                self.selected_date.day,
+            )
+        )
         self.day_input.setFixedSize(132, 32)
         self.day_input.dateChanged.connect(self._date_changed)
         top.addWidget(self.day_input)
@@ -200,6 +210,8 @@ class CalendarPanel(QFrame):
         )
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.cellClicked.connect(self._open_planning_section)
+        self.table.setCursor(Qt.CursorShape.PointingHandCursor)
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
         header = self.table.horizontalHeader()
@@ -212,6 +224,18 @@ class CalendarPanel(QFrame):
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         layout.addWidget(self.table, 1)
         self._apply_style(colors)
+
+    def _open_planning_section(self, row: int, _column: int):
+        """Открывает раздел планирования для выбранной записи календаря."""
+        if row < 0 or row >= self.table.rowCount():
+            return
+        main_window = self.window()
+        type_item = self.table.item(row, 2)
+        entry_type = type_item.text() if type_item else ""
+        target_page = "meeting_schedule" if "Встреч" in entry_type else "planning"
+        navigate = getattr(main_window, "_navigate", None)
+        if callable(navigate):
+            navigate(target_page)
 
     def _apply_style(self, colors):
         self.setStyleSheet(
@@ -307,6 +331,19 @@ class CalendarPanel(QFrame):
         start_dt = datetime.combine(start, datetime.min.time())
         end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
         entries = []
+        schedule_doctor_id = self.user.id if self.user.role == User.ROLE_DOCTOR else None
+        schedule = PatientMeetingSchedule.get_for_month(
+            schedule_doctor_id, self.selected_date.year, self.selected_date.month
+        )
+        scheduled_entries = {}
+        for schedule_item in schedule.values():
+            if start <= schedule_item.meeting_date <= end:
+                patient = Patient.get_by_id(schedule_item.patient_id)
+                if patient:
+                    scheduled_entries[(patient.id, schedule_item.meeting_date)] = (
+                        schedule_item,
+                        patient,
+                    )
 
         for event in Event.get_all(user=self.user, date_from=start, date_to=end):
             entries.append((event.event_date, event.event_time, "Мероприятие", event.department_display, "—", event.title, event.is_completed))
@@ -315,6 +352,19 @@ class CalendarPanel(QFrame):
             patient = Patient.get_by_id(encounter.patient_id)
             if patient:
                 entries.append((encounter.started_at.date(), encounter.started_at.time(), "Встреча", patient.department_display, patient.callsign, encounter.reason or "Встреча", encounter.status == Encounter.STATUS_FINISHED))
+
+        for schedule_item, patient in scheduled_entries.values():
+            entries.append(
+                (
+                    schedule_item.meeting_date,
+                    None,
+                    "Встреча по графику",
+                    patient.department_display,
+                    patient.callsign,
+                    "Плановая встреча",
+                    schedule_item.status == PatientMeetingSchedule.STATUS_COMPLETED,
+                )
+            )
 
         for document in Document.get_all(user=self.user):
             if document.doc_type != DOCUMENT_TYPE_PLAN or not document.doc_date:
@@ -352,9 +402,10 @@ class CalendarPanel(QFrame):
 class DashboardPage(QWidget):
     """Страница дашборда"""
 
-    def __init__(self, user: User):
+    def __init__(self, user: User, calendar_state=None):
         super().__init__()
         self.user = user
+        self.calendar_state = calendar_state or {}
         self._init_ui()
 
     def _init_ui(self):
@@ -384,7 +435,7 @@ class DashboardPage(QWidget):
         layout.addWidget(greeting)
 
         # Основной календарь рабочего места
-        self.calendar_panel = CalendarPanel(self.user)
+        self.calendar_panel = CalendarPanel(self.user, self.calendar_state)
         layout.addWidget(self.calendar_panel, 1)
 
         # KPI карточки

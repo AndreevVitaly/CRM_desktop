@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QFileDialog,
     QInputDialog,
+    QCheckBox,
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction
@@ -94,6 +95,10 @@ class PatientsPage(QWidget):
 
         actions_layout = QHBoxLayout()
         actions_layout.setSpacing(12)
+
+        self.show_archive_check = QCheckBox("Показать архив удалённых")
+        self.show_archive_check.setObjectName("filterCheck")
+        self.show_archive_check.toggled.connect(self._load_patients)
 
         # Поиск
         self.search_input = QLineEdit()
@@ -222,6 +227,13 @@ class PatientsPage(QWidget):
         reset_btn.setStyleSheet(self._filter_button_style())
         reset_btn.clicked.connect(self._reset_filters)
         actions_layout.addWidget(reset_btn)
+        if self.user.role in (
+            User.ROLE_ADMIN,
+            User.ROLE_REGISTRAR,
+            User.ROLE_LEAD,
+            User.ROLE_DOCTOR,
+        ):
+            actions_layout.addWidget(self.show_archive_check)
         actions_layout.addStretch()
 
         layout.addLayout(filters_layout)
@@ -352,7 +364,10 @@ class PatientsPage(QWidget):
 
         patients = Patient.get_all(
             user=self.user,
-            include_inactive=False,
+            include_inactive=(
+                hasattr(self, "show_archive_check")
+                and self.show_archive_check.isChecked()
+            ),
             search_query="",
             patient_type=self.type_filter,
             facility_id=self.facility_filter,
@@ -493,6 +508,7 @@ class PatientsPage(QWidget):
         self.facility_filter = 0
         self.department_filter = ""
         self.doctor_filter = 0
+        self.show_archive_check.setChecked(False)
         self._load_patients()
 
     def _show_context_menu(self, pos):
@@ -513,7 +529,11 @@ class PatientsPage(QWidget):
         open_action.triggered.connect(lambda: self._open_patient_by_id(patient_id))
 
         # Редактировать (ADMIN, REG, LEAD)
-        if self.user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR, User.ROLE_LEAD):
+        can_manage_patient = (
+            self.user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR, User.ROLE_LEAD)
+            or patient.doctor_id == self.user.id
+        )
+        if can_manage_patient:
             if (
                 self.user.role == User.ROLE_LEAD
                 and patient.department != self.user.department
@@ -524,7 +544,9 @@ class PatientsPage(QWidget):
                 edit_action.triggered.connect(lambda: self._edit_patient(patient_id))
 
         # Скрыть/Восстановить (ADMIN, REG)
-        if self.user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR):
+        if self.user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR) or (
+            patient.doctor_id == self.user.id
+        ):
             if patient.is_active:
                 hide_action = menu.addAction("Скрыть")
                 hide_action.triggered.connect(lambda: self._hide_patient(patient_id))

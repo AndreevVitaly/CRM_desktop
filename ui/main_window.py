@@ -16,18 +16,21 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QInputDialog,
     QLineEdit,
+    QTextEdit,
+    QComboBox,
     QMenu,
     QToolButton,
 )
 from PyQt6.QtCore import (
     Qt,
+    QEvent,
     pyqtSignal,
     pyqtProperty,
     QPropertyAnimation,
     QEasingCurve,
     QPoint,
 )
-from PyQt6.QtGui import QAction, QFont, QPainter, QColor, QBrush, QPixmap, QPainterPath
+from PyQt6.QtGui import QAction, QFont, QPainter, QColor, QBrush, QPixmap, QPainterPath, QKeyEvent
 import os
 
 from models.db_models import User
@@ -117,12 +120,16 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.user = user
         self.current_theme_light = True
+        self._current_page_id = None
+        self._navigation_history = []
+        self._dashboard_calendar_state = None
 
         self.setWindowTitle(f"PULSAR - {user.full_name}")
         self._apply_adaptive_minimum_size()
         self.setStyleSheet(get_main_stylesheet())
 
         self._init_ui()
+        QApplication.instance().installEventFilter(self)
 
     def _apply_adaptive_minimum_size(self):
         screen = QApplication.primaryScreen()
@@ -738,11 +745,43 @@ class MainWindow(QMainWindow):
         if self.user is None:
             return
 
+        if self._current_page_id and self._current_page_id != page_id:
+            self._navigation_history.append(self._current_page_id)
+        self._current_page_id = page_id
+
         # Обновляем активную кнопку
         self._set_active_navigation(page_id)
 
         # Загружаем страницу
         self._load_page(page_id)
+
+    def _go_back(self):
+        if not self._navigation_history:
+            return
+        previous_page = self._navigation_history.pop()
+        current_page = self._current_page_id
+        self._current_page_id = previous_page
+        self._set_active_navigation(previous_page)
+        self._load_page(previous_page)
+
+    def keyPressEvent(self, event: QKeyEvent):
+        if event.key() == Qt.Key.Key_Backspace:
+            focus_widget = QApplication.focusWidget()
+            if not isinstance(focus_widget, (QLineEdit, QTextEdit, QComboBox)):
+                if self._navigation_history:
+                    self._go_back()
+                    event.accept()
+                    return
+        super().keyPressEvent(event)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Backspace:
+            focus_widget = QApplication.focusWidget()
+            if not isinstance(focus_widget, (QLineEdit, QTextEdit, QComboBox)):
+                if self._navigation_history:
+                    self._go_back()
+                    return True
+        return super().eventFilter(watched, event)
 
     def _load_page(self, page_id: str):
         """Загрузка страницы"""
@@ -762,12 +801,18 @@ class MainWindow(QMainWindow):
         # Очищаем текущий виджет
         widget = self.stacked_widget.currentWidget()
         if widget:
+            if hasattr(widget, "calendar_panel"):
+                calendar = widget.calendar_panel
+                self._dashboard_calendar_state = {
+                    "mode": calendar.mode,
+                    "selected_date": calendar.selected_date,
+                }
             self.stacked_widget.removeWidget(widget)
             widget.deleteLater()
 
         # Создаём новую страницу
         if page_id == "dashboard":
-            page = DashboardPage(self.user)
+            page = DashboardPage(self.user, self._dashboard_calendar_state)
         elif page_id == "model":
             page = ModelPage(self.user)
         elif page_id == "patients":
