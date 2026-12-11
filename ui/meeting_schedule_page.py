@@ -181,9 +181,6 @@ class MeetingSchedulePage(QWidget):
         )
         bottom_layout.addWidget(self.legend_label)
         bottom_layout.addStretch()
-        self.count_label = QLabel("")
-        self.count_label.setObjectName("muted")
-        bottom_layout.addWidget(self.count_label)
         layout.addLayout(bottom_layout)
 
         self.setLayout(layout)
@@ -620,8 +617,6 @@ class MeetingSchedulePage(QWidget):
             self.schedule_table.setItem(
                 row, total_col, self._create_total_item(patient.id, days_in_month)
             )
-
-        self.count_label.setText(f"Категорий АА: {len(self.patients)}")
 
     def _create_total_item(self, patient_id: int, days_in_month: int) -> QTableWidgetItem:
         month_dates = [

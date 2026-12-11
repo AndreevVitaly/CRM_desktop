@@ -438,10 +438,6 @@ class DashboardPage(QWidget):
         self.calendar_panel = CalendarPanel(self.user, self.calendar_state)
         layout.addWidget(self.calendar_panel, 1)
 
-        # KPI карточки
-        stats_list = self._create_stats_list(self._get_kpi_data())
-        layout.addWidget(stats_list, 0, Qt.AlignmentFlag.AlignLeft)
-
         actions_layout = QHBoxLayout()
         actions_layout.setSpacing(12)
 

@@ -77,6 +77,11 @@ class EncountersPage(QWidget):
         self.status_filter.currentIndexChanged.connect(self._load_encounters)
         filter_layout.addWidget(self.status_filter)
 
+        add_meeting_btn = self._action_button("Добавить документ — встреча")
+        add_meeting_btn.clicked.connect(self._add_meeting_document)
+        add_meeting_btn.setEnabled(self.user.role != User.ROLE_NURSE)
+        filter_layout.addWidget(add_meeting_btn)
+
         filter_layout.addStretch()
 
         refresh_btn = self._action_button("Обновить")
@@ -287,8 +292,84 @@ class EncountersPage(QWidget):
                 }
             )
 
+        # Встречи, созданные из графика, сначала существуют без документа.
+        # Показываем их в этом окне, чтобы график и список встреч были единым представлением.
+        for encounter in Encounter.get_all(self.user):
+            if encounter.document_id or encounter.reason != "Встреча по графику":
+                continue
+            patient = encounter.patient
+            if not patient:
+                continue
+            status = encounter.status or Encounter.STATUS_PLANNED
+            if status_filter and status != status_filter:
+                continue
+            doctor = encounter.doctor or patient.doctor
+            doctor_name = doctor.full_name if doctor else "—"
+            group = encounter.group if encounter.group_id else None
+            group_name = group.name if group else ""
+            haystack = " ".join(
+                [
+                    patient.callsign or "",
+                    patient.personal_number or "",
+                    doctor_name,
+                    encounter.reason or "",
+                    group_name,
+                ]
+            ).casefold()
+            if search and search not in haystack:
+                continue
+            visible_rows.append(
+                {
+                    "document": None,
+                    "patient": patient,
+                    "encounter": encounter,
+                    "date": (
+                        encounter.started_at.strftime("%d.%m.%Y")
+                        if encounter.started_at
+                        else "—"
+                    ),
+                    "doctor": doctor_name,
+                    "result": encounter.meeting_result_display or "—",
+                    "reason": encounter.reason or "—",
+                    "group": group_name or "—",
+                    "status": status,
+                    "status_display": encounter.status_display,
+                    "importance": encounter.information_importance or "—",
+                    "patient_info": encounter.patient_info or "—",
+                    "document_number": "—",
+                }
+            )
+
         self._visible_rows = visible_rows
         self._render_rows()
+
+    def _add_meeting_document(self):
+        if self.user.role == User.ROLE_NURSE:
+            return
+
+        data = self._selected_data()
+        if not data or not data.get("patient"):
+            QMessageBox.information(
+                self,
+                "Новый документ — встреча",
+                "Сначала выберите категорию АА в таблице встреч.",
+            )
+            return
+
+        from ui.document_form import DocumentFormDialog
+
+        dialog = DocumentFormDialog(
+            self.user,
+            data["patient"],
+            None,
+            allow_patient_select=False,
+        )
+        selector = dialog.doc_type_selector
+        selector.setCurrentIndex(selector.findData(DOCUMENT_TYPE_MEETING))
+        selector.setEnabled(False)
+        dialog.setWindowTitle("Новый документ — встреча")
+        if dialog.exec():
+            self._load_encounters()
 
     def _render_rows(self):
         colors = get_colors()
@@ -320,7 +401,8 @@ class EncountersPage(QWidget):
                     mark_category_item(item, data["patient"].patient_type)
                 if column == 0:
                     item.setData(
-                        Qt.ItemDataRole.UserRole, data["document"].id
+                        Qt.ItemDataRole.UserRole,
+                        data["document"].id if data["document"] else data["encounter"].id,
                     )
                 if column == 7:
                     item.setForeground(
@@ -418,7 +500,11 @@ class EncountersPage(QWidget):
                 patient_id=patient.id,
                 user_id=self.user.id,
                 action="visit_edit",
-                description=f"Отредактирована встреча (док. №{document.id})",
+                description=(
+                    f"Отредактирована встреча (док. №{document.id})"
+                    if document
+                    else "Отредактирована встреча из графика"
+                ),
             ).save()
             self._load_encounters()
 

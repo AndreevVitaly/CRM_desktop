@@ -1028,6 +1028,39 @@ class Database:
         """
         )
 
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uuid TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                formats TEXT NOT NULL DEFAULT 'WORD, EXCEL',
+                created_by_id INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (created_by_id) REFERENCES users(id)
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_template_fields (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                template_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                field_type TEXT NOT NULL DEFAULT 'text',
+                order_num INTEGER NOT NULL DEFAULT 1,
+                required INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (template_id) REFERENCES document_templates(id) ON DELETE CASCADE
+            )
+            """
+        )
+        self._ensure_table_columns(
+            cursor,
+            "document_template_fields",
+            [("source_key", "TEXT DEFAULT ''")],
+        )
+
         self._ensure_table_columns(
             cursor,
             "events",
@@ -2089,6 +2122,23 @@ class PatientMeetingSchedule:
         return cls(**data)
 
     @classmethod
+    def _from_encounter(cls, encounter: "Encounter") -> "PatientMeetingSchedule":
+        return cls(
+            id=encounter.id,
+            uuid=encounter.uuid,
+            patient_id=encounter.patient_id,
+            doctor_id=encounter.doctor_id,
+            meeting_date=encounter.started_at.date(),
+            status=(
+                cls.STATUS_COMPLETED
+                if encounter.status == Encounter.STATUS_FINISHED
+                else cls.STATUS_PLANNED
+            ),
+            created_at=encounter.updated_at,
+            updated_at=encounter.updated_at,
+        )
+
+    @classmethod
     def get_for_month(
         cls, doctor_id: Optional[int], year: int, month: int
     ) -> dict[tuple[int, date], "PatientMeetingSchedule"]:
@@ -2097,20 +2147,24 @@ class PatientMeetingSchedule:
         params = [start_date.isoformat(), end_date.isoformat()]
         doctor_clause = ""
         if doctor_id:
-            doctor_clause = "AND doctor_id = ?"
+            doctor_clause = "AND e.doctor_id = ?"
+        params.extend([Encounter.STATUS_PLANNED, Encounter.STATUS_FINISHED, "Встреча по графику"])
+        if doctor_id:
             params.append(doctor_id)
         rows = db.fetchall(
             f"""
-            SELECT * FROM patient_meeting_schedule
-            WHERE meeting_date >= ? AND meeting_date < ?
+            SELECT e.* FROM encounters e
+            WHERE date(e.started_at) >= ? AND date(e.started_at) < ?
+              AND e.status IN (?, ?)
+              AND e.reason = ?
             {doctor_clause}
-            ORDER BY meeting_date, patient_id, doctor_id
+            ORDER BY e.started_at, e.patient_id, e.doctor_id
             """,
             tuple(params),
         )
         schedule = {}
         for row in rows:
-            item = cls._from_row(row)
+            item = cls._from_encounter(Encounter._from_row(row))
             key = (item.patient_id, item.meeting_date)
             existing = schedule.get(key)
             if (
@@ -2130,38 +2184,72 @@ class PatientMeetingSchedule:
         status: str,
         created_by_id: Optional[int] = None,
     ):
-        now = datetime.now().isoformat()
-        db.execute(
-            """
-            INSERT INTO patient_meeting_schedule
-            (uuid, patient_id, doctor_id, meeting_date, status, created_by_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(patient_id, doctor_id, meeting_date)
-            DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
-            """,
-            (
-                str(uuid_lib.uuid4()),
-                patient_id,
-                doctor_id,
-                meeting_date.isoformat(),
-                status,
-                created_by_id,
-                now,
-                now,
-            ),
+        encounter_status = (
+            Encounter.STATUS_FINISHED
+            if status == cls.STATUS_COMPLETED
+            else Encounter.STATUS_PLANNED
         )
-        db.commit()
+        row = db.fetchone(
+            """
+            SELECT id FROM encounters
+            WHERE patient_id = ? AND doctor_id = ? AND date(started_at) = ?
+              AND reason = ? AND status != 'CANCELLED'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (patient_id, doctor_id, meeting_date.isoformat(), "Встреча по графику"),
+        )
+        encounter = Encounter.get_by_id(row["id"]) if row else Encounter(
+            patient_id=patient_id,
+            doctor_id=doctor_id,
+            started_at=datetime.combine(meeting_date, datetime.min.time()),
+            reason="Встреча по графику",
+            status=encounter_status,
+        )
+        encounter.status = encounter_status
+        encounter.started_at = datetime.combine(meeting_date, encounter.started_at.time())
+        encounter.save()
 
     @classmethod
     def clear(cls, patient_id: int, doctor_id: int, meeting_date: date):
         db.execute(
             """
-            DELETE FROM patient_meeting_schedule
-            WHERE patient_id = ? AND doctor_id = ? AND meeting_date = ?
+            DELETE FROM encounters
+            WHERE patient_id = ? AND doctor_id = ? AND date(started_at) = ?
+              AND reason = ?
             """,
-            (patient_id, doctor_id, meeting_date.isoformat()),
+            (patient_id, doctor_id, meeting_date.isoformat(), "Встреча по графику"),
         )
         db.commit()
+
+    @classmethod
+    def migrate_legacy(cls):
+        """Однократно переносит старые отметки расписания в встречи."""
+        rows = db.fetchall("SELECT * FROM patient_meeting_schedule")
+        for row in rows:
+            data = cls._from_row(row)
+            existing = db.fetchone(
+                """
+                SELECT id FROM encounters
+                WHERE patient_id = ? AND doctor_id = ? AND date(started_at) = ?
+                  AND reason = ?
+                LIMIT 1
+                """,
+                (data.patient_id, data.doctor_id, data.meeting_date.isoformat(), "Встреча по графику"),
+            )
+            if existing:
+                continue
+            Encounter(
+                uuid=data.uuid,
+                patient_id=data.patient_id,
+                doctor_id=data.doctor_id,
+                started_at=datetime.combine(data.meeting_date, datetime.min.time()),
+                reason="Встреча по графику",
+                status=(
+                    Encounter.STATUS_FINISHED
+                    if data.status == cls.STATUS_COMPLETED
+                    else Encounter.STATUS_PLANNED
+                ),
+            ).save()
 
 
 @dataclass
@@ -4133,12 +4221,65 @@ class KmRecord:
 # ============================================================================
 
 
+@dataclass
+class DocumentTemplate:
+    id: Optional[int] = None
+    uuid: str = ""
+    name: str = ""
+    formats: str = "WORD, EXCEL"
+    created_by_id: int = 0
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    def __post_init__(self):
+        if not self.uuid:
+            self.uuid = str(uuid_lib.uuid4())
+        if self.created_at is None:
+            self.created_at = datetime.now()
+        if self.updated_at is None:
+            self.updated_at = self.created_at
+
+    def save(self):
+        self.updated_at = datetime.now()
+        db.execute(
+            """
+            INSERT OR REPLACE INTO document_templates
+            (id, uuid, name, formats, created_by_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                self.id,
+                self.uuid,
+                self.name,
+                self.formats,
+                self.created_by_id,
+                self.created_at.isoformat() if self.created_at else None,
+                self.updated_at.isoformat() if self.updated_at else None,
+            ),
+        )
+        db.commit()
+        if self.id is None:
+            self.id = db.lastrowid()
+
+    @classmethod
+    def get_all(cls, user: Optional[User] = None) -> List["DocumentTemplate"]:
+        query = "SELECT * FROM document_templates"
+        params = []
+        if user:
+            query += " WHERE created_by_id = ?"
+            params.append(user.id)
+        query += " ORDER BY name COLLATE NOCASE"
+        rows = db.fetchall(query, tuple(params))
+        return [cls(**dict(row)) for row in rows]
+
+
 def init_db(db_path: str = "medcrm.db", password: str = ""):
     """Инициализация БД и создание тестовых данных"""
     global db
     db = Database(db_path, password)
     db.connect()
     sync_patient_denormalized_fields()
+    PatientMeetingSchedule.migrate_legacy()
 
     # Проверка наличия пользователей
     users_count = db.fetchone("SELECT COUNT(*) as cnt FROM users")["cnt"]

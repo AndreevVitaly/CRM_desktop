@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from models.db_models import Patient, User, db, hash_password
+from models.db_models import Patient, PatientMeetingSchedule, User, db, hash_password
 
 PACKAGE_VERSION = 1
 MANIFEST_NAME = "manifest.json"
@@ -1399,6 +1399,7 @@ def _apply_selected_patient_import(
             patient_map,
             user_map,
         )
+        PatientMeetingSchedule.migrate_legacy()
         summaries["events"] = _apply_events(
             event_rows,
             user_map,

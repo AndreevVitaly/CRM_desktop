@@ -100,6 +100,13 @@ class DocumentFormDialog(QDialog):
                 number = f" · {patient.personal_number}" if patient.personal_number else ""
                 self.patient_combo.addItem(f"{patient.callsign}{number}", patient.id)
             form_layout.addRow("Категория АА", self.patient_combo)
+        elif self.patient:
+            patient_label = QLabel(self.patient.callsign or "Без позывного")
+            patient_label.setObjectName("selectedPatientLabel")
+            patient_label.setStyleSheet(
+                f"font-weight: 600; color: {colors['text']};"
+            )
+            form_layout.addRow("Категория АА", patient_label)
 
         self.group_combo = QComboBox()
         self.group_combo.setFrame(False)
