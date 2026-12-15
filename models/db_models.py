@@ -574,6 +574,7 @@ class Database:
     def _prepare_foreign_key_integrity(self):
         """Исправляет безопасные нарушения и включает контроль внешних ключей."""
         cursor = self._connection.cursor()
+        self._repair_interrupted_document_migration(cursor)
         nullable_repairs = self._repair_nullable_foreign_keys(cursor)
         required_repairs = self._repair_required_foreign_keys(cursor)
         violations = self._foreign_key_violations(cursor)
@@ -597,6 +598,38 @@ class Database:
                 f"необязательные — {nullable_repairs}, обязательные — {required_repairs}",
                 flush=True,
             )
+
+    def _repair_interrupted_document_migration(self, cursor):
+        """Исправляет ссылки, оставшиеся после прерванного переименования documents."""
+        stale_refs = cursor.execute(
+            "SELECT name, sql FROM sqlite_master "
+            "WHERE type = 'table' AND sql LIKE '%documents__old%'"
+        ).fetchall()
+        documents_sql = cursor.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'documents'"
+        ).fetchone()
+        if not stale_refs and not (documents_sql and documents_sql[0] and "patient_id INTEGER NOT NULL" in documents_sql[0]):
+            return
+
+        # writable_schema здесь меняет только имя родительской таблицы во
+        # внешних ключах и допускает NULL в поле категории шаблонного документа.
+        cursor.execute("PRAGMA writable_schema = ON")
+        try:
+            cursor.execute(
+                "UPDATE sqlite_master SET sql = replace(sql, 'documents__old', 'documents') "
+                "WHERE type = 'table' AND sql LIKE '%documents__old%'"
+            )
+            cursor.execute(
+                "UPDATE sqlite_master SET sql = replace(sql, 'patient_id INTEGER NOT NULL', 'patient_id INTEGER') "
+                "WHERE type = 'table' AND name = 'documents'"
+            )
+        finally:
+            cursor.execute("PRAGMA writable_schema = OFF")
+        schema_version = cursor.execute("PRAGMA schema_version").fetchone()[0]
+        cursor.execute(f"PRAGMA schema_version = {schema_version + 1}")
+        integrity = cursor.execute("PRAGMA integrity_check").fetchall()
+        if integrity and integrity[0][0] != "ok":
+            raise RuntimeError(f"Схема базы после восстановления некорректна: {integrity[0][0]}")
 
     def _create_tables(self):
         cursor = self._connection.cursor()
@@ -1102,12 +1135,13 @@ class Database:
             CREATE TABLE IF NOT EXISTS documents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 uuid TEXT,
-                patient_id INTEGER NOT NULL,
+                patient_id INTEGER,
                 classification TEXT NOT NULL DEFAULT 'NS',
                 doc_date DATE NOT NULL,
                 author_id INTEGER NOT NULL,
                 doc_type TEXT NOT NULL,
                 summary TEXT,
+                content TEXT,
                 location TEXT,
                 patient_personal_number TEXT,
                 doc_number TEXT,
@@ -1128,6 +1162,9 @@ class Database:
             ("doc_number", "TEXT"),
             ("encounter_id", "INTEGER"),
             ("group_id", "INTEGER"),
+            ("template_id", "INTEGER"),
+            ("template_values", "TEXT"),
+            ("content", "TEXT"),
         ]
         self._ensure_table_columns(cursor, "documents", doc_new_columns)
         cursor.execute(
@@ -2077,7 +2114,7 @@ class ModelRecord:
 class PatientMeetingSchedule:
     id: Optional[int] = None
     uuid: str = ""
-    patient_id: int = 0
+    patient_id: Optional[int] = None
     doctor_id: int = 0
     meeting_date: date = None
     status: str = "PLANNED"
@@ -3230,17 +3267,20 @@ class PatientInteraction:
 class Document:
     id: Optional[int] = None
     uuid: str = ""
-    patient_id: int = 0
+    patient_id: Optional[int] = None
     classification: str = "NS"
     doc_date: Optional[date] = None
     author_id: int = 0
     doc_type: str = ""
     summary: str = ""
+    content: str = ""
     location: str = ""
     patient_personal_number: str = ""
     doc_number: Optional[str] = None
     encounter_id: Optional[int] = None  # Связь с встречей
     group_id: Optional[int] = None  # Связь с признаком
+    template_id: Optional[int] = None
+    template_values: str = ""
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -3294,8 +3334,8 @@ class Document:
         cursor = db.execute(
             """
             INSERT OR REPLACE INTO documents
-            (id, uuid, patient_id, classification, doc_date, author_id, doc_type, summary, location, patient_personal_number, doc_number, encounter_id, group_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, uuid, patient_id, classification, doc_date, author_id, doc_type, summary, content, location, patient_personal_number, doc_number, encounter_id, group_id, template_id, template_values, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 self.id,
@@ -3306,11 +3346,14 @@ class Document:
                 self.author_id,
                 self.doc_type,
                 self.summary,
+                self.content,
                 self.location,
                 self.patient_personal_number,
                 self.doc_number,
                 self.encounter_id,
                 self.group_id,
+                self.template_id,
+                self.template_values,
                 self.created_at.isoformat() if self.created_at else None,
                 self.updated_at.isoformat() if self.updated_at else None,
             ),
@@ -4271,6 +4314,11 @@ class DocumentTemplate:
         query += " ORDER BY name COLLATE NOCASE"
         rows = db.fetchall(query, tuple(params))
         return [cls(**dict(row)) for row in rows]
+
+    @classmethod
+    def get_by_id(cls, template_id: int) -> Optional["DocumentTemplate"]:
+        row = db.fetchone("SELECT * FROM document_templates WHERE id = ?", (template_id,))
+        return cls(**dict(row)) if row else None
 
 
 def init_db(db_path: str = "medcrm.db", password: str = ""):

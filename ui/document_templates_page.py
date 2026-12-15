@@ -1,4 +1,4 @@
-"""Конструктор пользовательских шаблонов документов."""
+﻿"""Конструктор пользовательских шаблонов документов."""
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
@@ -27,6 +27,8 @@ from ui.styles import get_colors, get_main_stylesheet
 
 
 SOURCE_FIELDS = [
+    ("\u0420\u0443\u0447\u043d\u043e\u0435 \u043f\u043e\u043b\u0435 \u2192 \u0422\u0435\u043a\u0441\u0442", "custom.text"),
+    ("\u0420\u0443\u0447\u043d\u043e\u0435 \u043f\u043e\u043b\u0435 \u2192 \u041c\u043d\u043e\u0433\u043e\u0441\u0442\u0440\u043e\u0447\u043d\u044b\u0439 \u0442\u0435\u043a\u0441\u0442", "custom.multiline"),
     ("Категория АА → Позывной", "patient.callsign"),
     ("Категория АА → Личный номер", "patient.personal_number"),
     ("Категория АА → Отделение", "patient.department"),
@@ -41,7 +43,7 @@ SOURCE_FIELDS = [
     ("Встреча → Статус", "encounter.status"),
     ("Встреча → Причина", "encounter.reason"),
     ("Встреча → Результат", "encounter.meeting_result"),
-    ("Встреча → Информация", "encounter.patient_info"),
+    ("\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u2192 \u0418\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u044f", "encounter.patient_info"),
     ("Встреча → Принятые меры", "encounter.patient_measures"),
     ("Признак → Название", "group.name"),
     ("План → Описание", "plan.summary"),
@@ -49,6 +51,43 @@ SOURCE_FIELDS = [
     ("Пункт плана → Срок выполнения", "plan_item.due_date"),
     ("КМ → Суть информации", "km.information"),
     ("КМ → Принятые меры", "km.measures"),
+    ("\u041f\u0443\u043d\u043a\u0442 \u043f\u043b\u0430\u043d\u0430 \u2192 \u041f\u043e\u0440\u044f\u0434\u043e\u043a", "plan_item.order_num"),
+    ("\u041f\u0443\u043d\u043a\u0442 \u043f\u043b\u0430\u043d\u0430 \u2192 \u0412\u044b\u043f\u043e\u043b\u043d\u0435\u043d", "plan_item.is_completed"),
+
+    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u0414\u0430\u0442\u0430 \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f", "patient.birth_date"),
+    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u041f\u043e\u043b", "patient.gender"),
+    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u0422\u0435\u043b\u0435\u0444\u043e\u043d", "patient.phone"),
+    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u041f\u043e\u043b\u0438\u0441 \u041e\u041c\u0421", "patient.insurance_number"),
+    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u041c\u0435\u0441\u0442\u043e \u0440\u0430\u0431\u043e\u0442\u044b", "patient.employer"),
+    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u0410\u0434\u0440\u0435\u0441", "patient.address"),
+    ("\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u2192 \u0413\u0440\u0438\u0444 \u0441\u0435\u043a\u0440\u0435\u0442\u043d\u043e\u0441\u0442\u0438", "document.classification_display"),
+    ("\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u2192 \u041c\u0435\u0441\u0442\u043e \u0445\u0440\u0430\u043d\u0435\u043d\u0438\u044f", "document.location"),
+    ("\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u2192 \u0414\u0430\u0442\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f", "encounter.finished_at"),
+    ("\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u2192 \u041e\u043f\u0438\u0441\u0430\u043d\u0438\u0435", "encounter.meeting_description"),
+    ("\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u2192 \u0417\u0430\u0434\u0430\u0447\u0438 \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u0438 \u0410\u0410", "encounter.patient_tasks"),
+    ("\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u2192 \u041e\u0431\u0449\u0438\u0435 \u043c\u0435\u0440\u043e\u043f\u0440\u0438\u044f\u0442\u0438\u044f", "encounter.general_measures"),
+    ("\u041f\u0440\u0438\u0437\u043d\u0430\u043a \u2192 \u041e\u043f\u0438\u0441\u0430\u043d\u0438\u0435", "group.description"),
+    ("\u041f\u043b\u0430\u043d \u2192 \u041d\u0430\u0437\u0432\u0430\u043d\u0438\u0435", "plan.title"),
+    ("\u041f\u043b\u0430\u043d \u2192 \u0422\u0438\u043f", "plan.plan_type"),
+    ("\u041f\u043b\u0430\u043d \u2192 \u0421\u0442\u0430\u0442\u0443\u0441", "plan.status"),
+    ("\u041f\u043b\u0430\u043d \u2192 \u0413\u043e\u0434 \u043f\u0435\u0440\u0438\u043e\u0434\u0430", "plan.period_year"),
+    ("\u041f\u043b\u0430\u043d \u2192 \u041d\u0430\u0447\u0430\u043b\u043e \u043f\u0435\u0440\u0438\u043e\u0434\u0430", "plan.period_start"),
+    ("\u041f\u043b\u0430\u043d \u2192 \u041e\u043a\u043e\u043d\u0447\u0430\u043d\u0438\u0435 \u043f\u0435\u0440\u0438\u043e\u0434\u0430", "plan.period_end"),
+    ("\u041f\u0443\u043d\u043a\u0442 \u043f\u043b\u0430\u043d\u0430 \u2192 \u041f\u043e\u0440\u044f\u0434\u043e\u043a", "plan_item.order_num"),
+    ("\u041f\u0443\u043d\u043a\u0442 \u043f\u043b\u0430\u043d\u0430 \u2192 \u0412\u044b\u043f\u043e\u043b\u043d\u0435\u043d", "plan_item.is_completed"),
+    ("\u041a\u041c \u2192 \u041f\u043e\u0437\u044b\u0432\u043d\u043e\u0439", "km.callsign"),
+    ("\u041a\u041c \u2192 \u041b\u0438\u0447\u043d\u044b\u0439 \u043d\u043e\u043c\u0435\u0440", "km.personal_number"),
+    ("\u041a\u041c \u2192 \u041d\u043e\u043c\u0435\u0440 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430", "km.document_number"),
+    ("\u041a\u041c \u2192 \u0414\u043e\u043b\u0436\u043d\u043e\u0441\u0442\u044c", "km.position"),
+    ("\u041a\u041c \u2192 \u0424\u0418\u041e", "km.full_name"),
+    ("\u041a\u041c \u2192 \u0414\u0430\u0442\u0430 \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f", "km.birth_date"),
+    ("\u041a\u041c \u2192 \u041c\u0435\u0441\u0442\u043e \u0440\u0430\u0431\u043e\u0442\u044b", "km.workplace"),
+    ("\u041a\u041c \u2192 \u0414\u0430\u0442\u0430 \u0441\u043e\u0437\u0434\u0430\u043d\u0438\u044f", "km.created_at"),
+
+    ("\u0414\u0440\u0443\u0433\u043e\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u2192 \u041d\u043e\u043c\u0435\u0440", "document_ref.doc_number"),
+    ("\u0414\u0440\u0443\u0433\u043e\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u2192 \u0414\u0430\u0442\u0430", "document_ref.doc_date"),
+    ("\u0414\u0440\u0443\u0433\u043e\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u2192 \u0412\u0438\u0434", "document_ref.doc_type"),
+    ("\u0414\u0440\u0443\u0433\u043e\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u2192 \u041a\u0440\u0430\u0442\u043a\u043e\u0435 \u0441\u043e\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435", "document_ref.summary"),
 ]
 
 
@@ -92,12 +131,15 @@ class TemplateFieldsDialog(QDialog):
         self.setStyleSheet(get_main_stylesheet())
         layout = QVBoxLayout(self)
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Источник данных", "Подпись в документе"])
+        self.table.setHorizontalHeaderLabels(["\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a \u0434\u0430\u043d\u043d\u044b\u0445", "\u041f\u043e\u0434\u043f\u0438\u0441\u044c \u0432 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0435"]);
         self.table.setAlternatingRowColors(False)
+        self.table.setWordWrap(False)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(1, 280)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        self.table.setColumnWidth(1, 320)
         self.table.verticalHeader().setDefaultSectionSize(44)
         self.table.setMinimumHeight(220)
         layout.addWidget(self.table)
@@ -128,6 +170,13 @@ class TemplateFieldsDialog(QDialog):
         colors = get_colors()
         for combo in self.findChildren(QComboBox, "templateFieldCombo"):
             combo.setStyleSheet(self._combo_style(colors))
+        for row in range(self.table.rowCount()):
+            label_input = self.table.cellWidget(row, 1)
+            if isinstance(label_input, QLineEdit):
+                label_input.setStyleSheet(
+                    f"QLineEdit {{ color: {colors['text']}; background: {colors['surface']}; "
+                    f"border: 1px solid {colors['line']}; border-radius: 6px; padding: 5px 8px; }}"
+                )
 
     @staticmethod
     def _combo_style(colors):
@@ -151,13 +200,15 @@ class TemplateFieldsDialog(QDialog):
 
     def _load_fields(self):
         rows = db.fetchall(
-            "SELECT name, source_key FROM document_template_fields WHERE template_id = ? ORDER BY order_num, id",
+            "SELECT id, name, source_key, field_type FROM document_template_fields WHERE template_id = ? ORDER BY order_num, id",
             (self.template.id,),
         )
         for row in rows:
-            self._append_row(row["source_key"] or row["name"], row["name"])
+            self._append_row(
+                row["source_key"] or row["name"], row["name"], row["id"], row["field_type"]
+            )
 
-    def _append_row(self, source_key="patient.callsign", label=""):
+    def _append_row(self, source_key="patient.callsign", label="", field_id=None, field_type="source"):
         row = self.table.rowCount()
         self.table.insertRow(row)
         combo = QComboBox()
@@ -172,6 +223,8 @@ class TemplateFieldsDialog(QDialog):
         combo.setMinimumWidth(280)
         combo.setFixedHeight(44)
         combo.setObjectName("templateFieldCombo")
+        combo.setProperty("templateFieldId", field_id)
+        combo.setProperty("templateFieldType", field_type or "source")
         combo.setFrame(False)
         combo.setAutoFillBackground(False)
         index = combo.findData(source_key)
@@ -209,14 +262,38 @@ class TemplateFieldsDialog(QDialog):
             }}
             """
         )
-        label_item = QTableWidgetItem(label or combo.currentText().split(" → ")[-1])
-        label_item.setTextAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        label_input = QLineEdit()
+        label_input.setMinimumHeight(34)
+        label_input.setClearButtonEnabled(True)
+        label_input.setPlaceholderText("")
+        label_input.setText(label or self._source_label(combo))
+        label_input.setStyleSheet(
+            f"QLineEdit {{ color: {colors['text']}; background: {colors['surface']}; "
+            f"border: 1px solid {colors['line']}; border-radius: 6px; padding: 5px 8px; }}"
         )
-        self.table.setItem(row, 1, label_item)
+        label_input.setProperty("sourceDefaultLabel", self._source_label(combo))
+        combo.currentIndexChanged.connect(
+            lambda _index, source=combo, target=label_input: self._sync_source_label(
+                source, target
+            )
+        )
         combo.setMinimumWidth(280)
         combo.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.table.setCellWidget(row, 1, label_input)
         self.table.setCellWidget(row, 0, combo)
+
+    @staticmethod
+    def _source_label(combo):
+        source = next(
+            (title for title, key in SOURCE_FIELDS if key == combo.currentData()), ""
+        )
+        return source.rsplit(chr(0x2192), 1)[-1].strip() or source
+
+    def _sync_source_label(self, combo, label_input):
+        previous_default = label_input.property("sourceDefaultLabel") or ""
+        if not label_input.text().strip() or label_input.text().strip() == previous_default:
+            label_input.setText(self._source_label(combo))
+        label_input.setProperty("sourceDefaultLabel", self._source_label(combo))
 
     def _add_field(self):
         self._append_row()
@@ -228,22 +305,44 @@ class TemplateFieldsDialog(QDialog):
 
     def _save(self):
         fields = []
+        retained_ids = []
         for row in range(self.table.rowCount()):
-            cell = self.table.cellWidget(row, 0)
-            combo = cell.findChild(QComboBox) if cell else None
-            if isinstance(cell, QComboBox):
-                combo = cell
-            if combo is None:
+            combo = self.table.cellWidget(row, 0)
+            if not isinstance(combo, QComboBox):
                 continue
-            label_item = self.table.item(row, 1)
-            label = label_item.text().strip() if label_item else ""
-            fields.append((combo.currentData(), label or combo.currentText().split(" → ")[-1], row + 1))
-        db.execute("DELETE FROM document_template_fields WHERE template_id = ?", (self.template.id,))
-        for source_key, label, order_num in fields:
-            db.execute(
-                "INSERT INTO document_template_fields (template_id, name, source_key, field_type, order_num, required) VALUES (?, ?, ?, ?, ?, ?)",
-                (self.template.id, label, source_key, "source", order_num, 0),
-            )
+            label_input = self.table.cellWidget(row, 1)
+            label = label_input.text().strip() if isinstance(label_input, QLineEdit) else ""
+            source_key = combo.currentData()
+            field_type = "multiline" if source_key == "custom.multiline" else "source"
+            field_id = combo.property("templateFieldId")
+            fields.append((field_id, source_key, label or self._source_label(combo), field_type, row + 1))
+            if field_id:
+                retained_ids.append(int(field_id))
+
+        existing = db.fetchall(
+            "SELECT id FROM document_template_fields WHERE template_id = ?",
+            (self.template.id,),
+        )
+        for record in existing:
+            if record["id"] not in retained_ids:
+                db.execute(
+                    "DELETE FROM document_template_fields WHERE id = ? AND template_id = ?",
+                    (record["id"], self.template.id),
+                )
+        for field_id, source_key, label, field_type, order_num in fields:
+            if field_id:
+                db.execute(
+                    "UPDATE document_template_fields SET name = ?, source_key = ?, field_type = ?, order_num = ? "
+                    "WHERE id = ? AND template_id = ?",
+                    (label, source_key, field_type, order_num, field_id, self.template.id),
+                )
+            else:
+                db.execute(
+                    "INSERT INTO document_template_fields "
+                    "(template_id, name, source_key, field_type, order_num, required) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (self.template.id, label, source_key, field_type, order_num, 0),
+                )
         db.commit()
         self.accept()
 
@@ -287,9 +386,9 @@ class TemplateGenerateDialog(QDialog):
             name = getattr(u, "display_name", "") or f"{u.last_name} {u.first_name}"
             self.doctor_combo.addItem(name, u)
         for d in Document.get_by_patient(patient.id):
-            self.document_combo.addItem(f"{d.doc_date or ''} — {d.summary or d.doc_type}", d)
+            self.document_combo.addItem(f"{d.doc_date or ''} вЂ” {d.summary or d.doc_type}", d)
         for e in Encounter.get_by_patient(patient.id):
-            self.encounter_combo.addItem(f"{e.started_at:%d.%m.%Y %H:%M} — {e.reason or e.status_display}", e)
+            self.encounter_combo.addItem(f"{e.started_at:%d.%m.%Y %H:%M} вЂ” {e.reason or e.status_display}", e)
 
     def values(self):
         return (self.patient_combo.currentData(), self.doctor_combo.currentData(),
@@ -490,4 +589,3 @@ class DocumentTemplatesPage(QWidget):
             QMessageBox.information(self, "Конструктор документов", f"Документ сохранён в общей таблице документов и в файле:\n{path}")
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка формирования документа", str(exc))
-
