@@ -1,5 +1,7 @@
 ﻿"""Конструктор пользовательских шаблонов документов."""
 
+import json
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -134,13 +136,17 @@ class TemplateFieldsDialog(QDialog):
         self.table.setHorizontalHeaderLabels(["\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a \u0434\u0430\u043d\u043d\u044b\u0445", "\u041f\u043e\u0434\u043f\u0438\u0441\u044c \u0432 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0435"]);
         self.table.setAlternatingRowColors(False)
         self.table.setWordWrap(False)
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setEditTriggers(
+            QTableWidget.EditTrigger.DoubleClicked
+            | QTableWidget.EditTrigger.EditKeyPressed
+        )
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
         self.table.setColumnWidth(1, 320)
         self.table.verticalHeader().setDefaultSectionSize(44)
+        self.table.verticalHeader().setFixedWidth(42)
         self.table.setMinimumHeight(220)
         layout.addWidget(self.table)
         buttons = QHBoxLayout()
@@ -170,13 +176,6 @@ class TemplateFieldsDialog(QDialog):
         colors = get_colors()
         for combo in self.findChildren(QComboBox, "templateFieldCombo"):
             combo.setStyleSheet(self._combo_style(colors))
-        for row in range(self.table.rowCount()):
-            label_input = self.table.cellWidget(row, 1)
-            if isinstance(label_input, QLineEdit):
-                label_input.setStyleSheet(
-                    f"QLineEdit {{ color: {colors['text']}; background: {colors['surface']}; "
-                    f"border: 1px solid {colors['line']}; border-radius: 6px; padding: 5px 8px; }}"
-                )
 
     @staticmethod
     def _combo_style(colors):
@@ -262,24 +261,12 @@ class TemplateFieldsDialog(QDialog):
             }}
             """
         )
-        label_input = QLineEdit()
-        label_input.setMinimumHeight(34)
-        label_input.setClearButtonEnabled(True)
-        label_input.setPlaceholderText("")
-        label_input.setText(label or self._source_label(combo))
-        label_input.setStyleSheet(
-            f"QLineEdit {{ color: {colors['text']}; background: {colors['surface']}; "
-            f"border: 1px solid {colors['line']}; border-radius: 6px; padding: 5px 8px; }}"
-        )
-        label_input.setProperty("sourceDefaultLabel", self._source_label(combo))
-        combo.currentIndexChanged.connect(
-            lambda _index, source=combo, target=label_input: self._sync_source_label(
-                source, target
-            )
-        )
+        label_item = QTableWidgetItem(label or self._source_label(combo))
+        label_item.setFlags(label_item.flags() | Qt.ItemFlag.ItemIsEditable)
+        label_item.setToolTip("Двойной клик позволяет изменить подпись")
+        self.table.setItem(row, 1, label_item)
         combo.setMinimumWidth(280)
         combo.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.table.setCellWidget(row, 1, label_input)
         self.table.setCellWidget(row, 0, combo)
 
     @staticmethod
@@ -310,8 +297,8 @@ class TemplateFieldsDialog(QDialog):
             combo = self.table.cellWidget(row, 0)
             if not isinstance(combo, QComboBox):
                 continue
-            label_input = self.table.cellWidget(row, 1)
-            label = label_input.text().strip() if isinstance(label_input, QLineEdit) else ""
+            label_item = self.table.item(row, 1)
+            label = label_item.text().strip() if label_item else ""
             source_key = combo.currentData()
             field_type = "multiline" if source_key == "custom.multiline" else "source"
             field_id = combo.property("templateFieldId")
@@ -478,6 +465,7 @@ class DocumentTemplatesPage(QWidget):
         template_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(1, 150)
         self.table.verticalHeader().setDefaultSectionSize(34)
+        self.table.verticalHeader().setFixedWidth(42)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(self.table, 1)
@@ -579,11 +567,23 @@ class DocumentTemplatesPage(QWidget):
                 classification="NS",
                 doc_date=datetime.now().date(),
                 author_id=self.user.id,
-                doc_type=template.name,
-                summary=summary,
+                doc_type=f"template:{template.id}",
+                summary=template.name,
+                content=summary,
                 location=path,
                 patient_personal_number=patient.personal_number,
                 encounter_id=encounter.id if encounter else None,
+                template_id=template.id,
+                template_values=json.dumps(
+                    {
+                        "__source_records__": {
+                            "document": document.id if document else None,
+                            "encounter": encounter.id if encounter else None,
+                        },
+                        "__generated_file__": path,
+                    },
+                    ensure_ascii=False,
+                ),
             )
             saved.save()
             QMessageBox.information(self, "Конструктор документов", f"Документ сохранён в общей таблице документов и в файле:\n{path}")
