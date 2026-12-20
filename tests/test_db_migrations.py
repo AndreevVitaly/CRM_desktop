@@ -54,6 +54,34 @@ class DatabaseMigrationTests(unittest.TestCase):
         )
         return connection
 
+    def test_migrates_legacy_document_templates_for_constructor_registry(self):
+        connection = sqlite3.connect(self.db_path)
+        connection.execute(
+            """CREATE TABLE document_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uuid TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                formats TEXT NOT NULL DEFAULT 'WORD, EXCEL',
+                created_by_id INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )"""
+        )
+        connection.commit()
+        connection.close()
+
+        database = Database(str(self.db_path), "")
+        connection = database.connect()
+        template_columns = {row[1] for row in connection.execute("PRAGMA table_info(document_templates)")}
+        field_columns = {row[1] for row in connection.execute("PRAGMA table_info(document_template_fields)")}
+        document_columns = {row[1] for row in connection.execute("PRAGMA table_info(documents)")}
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+        self.assertTrue({"layout_json", "version"}.issubset(template_columns))
+        self.assertTrue({"source_key", "source_field_id"}.issubset(field_columns))
+        self.assertTrue({"template_version", "template_snapshot"}.issubset(document_columns))
+        self.assertTrue({"document_source_fields", "document_source_relations", "document_template_values"}.issubset(tables))
+
     def test_migrates_legacy_patients_and_is_idempotent(self):
         connection = self._create_legacy_table()
         connection.execute(

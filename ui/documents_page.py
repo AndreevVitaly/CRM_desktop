@@ -23,13 +23,23 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 import json
+import os
 
 from models.db_models import (
     User, Document, DocumentTemplate, DOCUMENT_TYPE_PLAN, DOCUMENT_TYPE_MEETING,
-    Encounter, EncounterGroup, Plan, TreatmentPlanItem, KmRecord, db,
+    Encounter, EncounterGroup, Plan, TreatmentPlanItem, KmRecord,
 )
 from ui.styles import get_colors, RADIUS, FONTS, get_main_stylesheet
 from ui.category_visuals import CategoryUnderlineDelegate, mark_category_item
+
+
+class _ActiveDatabaseProxy:
+    def __getattr__(self, name):
+        from models import db_models
+        return getattr(db_models.db, name)
+
+
+db = _ActiveDatabaseProxy()
 
 
 class DocumentsPage(QWidget):
@@ -369,7 +379,7 @@ class DocumentsPage(QWidget):
             except ValueError:
                 template_id = None
         template_fields = db.fetchall(
-            "SELECT id, name, field_type, source_key FROM document_template_fields "
+            "SELECT id, name, field_type, source_key, required, order_num FROM document_template_fields "
             "WHERE template_id = ? ORDER BY order_num, id",
             (template_id,),
         ) if template_id else []
@@ -377,6 +387,26 @@ class DocumentsPage(QWidget):
             saved_values = json.loads(doc.template_values or "{}")
         except (TypeError, ValueError):
             saved_values = {}
+        normalized_values = db.fetchall(
+            "SELECT template_field_id, field_key, field_label, value, source_entity, source_record_id "
+            "FROM document_template_values WHERE document_id = ? ORDER BY id",
+            (doc.id,),
+        )
+        for saved in normalized_values:
+            if saved["template_field_id"] is not None:
+                saved_values.setdefault(str(saved["template_field_id"]), saved["value"] or "")
+            if saved["source_entity"] and saved["source_record_id"] is not None:
+                saved_values.setdefault("__source_records__", {}).setdefault(
+                    saved["source_entity"], saved["source_record_id"]
+                )
+        template_snapshot = saved_values.get("__template_snapshot__")
+        if not template_snapshot and doc.template_snapshot:
+            try:
+                template_snapshot = json.loads(doc.template_snapshot)
+            except (TypeError, ValueError):
+                template_snapshot = None
+        if template_snapshot and template_snapshot.get("fields"):
+            template_fields = template_snapshot["fields"]
         controls = []
         source_combos = {}
         source_objects = {"patient": doc.patient, "document": doc, "doctor": doc.author, "group": doc.group}
@@ -388,6 +418,10 @@ class DocumentsPage(QWidget):
                 for field in template_fields
                 if "." in (field["source_key"] or "")
             }
+            relations = db.fetchall("SELECT * FROM document_source_relations WHERE enabled = 1")
+            for relation in relations:
+                if relation["child_entity"] in entities and relation["parent_entity"] not in {"patient", "custom"}:
+                    entities.add(relation["parent_entity"])
             patient = doc.patient
             patient_id = patient.id if patient else None
             encounter_records = Encounter.get_by_patient(patient_id) if patient_id else []
@@ -403,6 +437,7 @@ class DocumentsPage(QWidget):
                     or item.document_id == doc.id
                 ]
             source_options = {
+                "document": Document.get_by_patient(patient_id) if patient_id else [],
                 "encounter": encounter_records,
                 "plan": plan_records,
                 "plan_item": plan_items,
@@ -413,7 +448,10 @@ class DocumentsPage(QWidget):
                     if item.id != doc.id
                 ],
             }
+            if doc not in source_options["document"]:
+                source_options["document"].append(doc)
             source_labels = {
+                "document": "Документ для подстановки",
                 "encounter": "Встреча для подстановки",
                 "plan": "План для подстановки",
                 "plan_item": "Пункт плана для подстановки",
@@ -423,13 +461,28 @@ class DocumentsPage(QWidget):
             }
             saved_sources = saved_values.get("__source_records__", {})
             linked_encounter = doc.encounter
-            for entity in ("encounter", "plan", "plan_item", "km", "group", "document_ref"):
+            def source_label(entity, record):
+                if entity == "document":
+                    return f"{record.doc_date:%d.%m.%Y} · {record.summary or record.doc_type or ('#' + str(record.id))}"
+                if entity == "encounter":
+                    return f"{record.started_at:%d.%m.%Y %H:%M} · {record.reason or record.status_display}"
+                if entity == "plan":
+                    return record.title or f"План №{record.id}"
+                if entity == "plan_item":
+                    return record.event or f"Пункт №{record.id}"
+                if entity == "km":
+                    return f"{record.callsign} · {record.info_essence or 'КМ'}"
+                if entity == "document_ref":
+                    return f"{record.doc_date:%d.%m.%Y} · {record.doc_number or record.doc_type or record.summary or ('#' + str(record.id))}"
+                return getattr(record, "name", str(record.id))
+            for entity in ("document", "encounter", "plan", "plan_item", "km", "group", "document_ref"):
                 if entity not in entities:
                     continue
                 combo = QComboBox()
                 combo.addItem("Не выбрано", None)
                 records = source_options.get(entity, [])
                 linked = {
+                    "document": doc.id,
                     "encounter": linked_encounter.id if linked_encounter else None,
                     "plan": None,
                     "plan_item": linked_encounter.treatment_plan_item_id if linked_encounter else None,
@@ -438,20 +491,10 @@ class DocumentsPage(QWidget):
                     "document_ref": None,
                 }.get(entity)
                 selected_id = saved_sources.get(entity, linked)
+                from ui.document_templates_page import filter_related_records
+                records = filter_related_records(entity, records, source_objects, relations)
                 for record in records:
-                    if entity == "encounter":
-                        label = f"{record.started_at:%d.%m.%Y %H:%M} · {record.reason or record.status_display}"
-                    elif entity == "plan":
-                        label = record.title or f"План №{record.id}"
-                    elif entity == "plan_item":
-                        label = record.event or f"Пункт №{record.id}"
-                    elif entity == "km":
-                        label = f"{record.callsign} · {record.info_essence or 'КМ'}"
-                    elif entity == "document_ref":
-                        label = f"{record.doc_date:%d.%m.%Y} ? {record.doc_number or record.doc_type or record.summary or ('#{record.id}')}"
-                    else:
-                        label = record.name
-                    combo.addItem(label, record)
+                    combo.addItem(source_label(entity, record), record)
                     if record.id == selected_id:
                         combo.setCurrentIndex(combo.count() - 1)
                 combo.setMinimumHeight(34)
@@ -482,6 +525,23 @@ class DocumentsPage(QWidget):
 
             def update_source_values(entity):
                 source_objects[entity] = source_combos[entity].currentData()
+                for relation in relations:
+                    child = relation["child_entity"]
+                    if relation["parent_entity"] != entity or child not in source_combos:
+                        continue
+                    child_combo = source_combos[child]
+                    previous_id = getattr(child_combo.currentData(), "id", None)
+                    child_records = filter_related_records(child, source_options.get(child, []), source_objects, relations)
+                    child_combo.blockSignals(True)
+                    child_combo.clear()
+                    child_combo.addItem("Не выбрано", None)
+                    for record in child_records:
+                        child_combo.addItem(source_label(child, record), record)
+                        if record.id == previous_id:
+                            child_combo.setCurrentIndex(child_combo.count() - 1)
+                    child_combo.blockSignals(False)
+                    source_objects[child] = child_combo.currentData()
+                    update_source_values(child)
                 for _field_id, editor, source_key in controls:
                     if source_key.split(".", 1)[0] != entity:
                         continue
@@ -518,19 +578,93 @@ class DocumentsPage(QWidget):
                 key: (editor.toPlainText() if isinstance(editor, QTextEdit) else editor.text()).strip()
                 for key, editor, _source_key in controls
             }
+            missing = [
+                field["name"] for field in template_fields
+                if field["required"] and not str(values.get(str(field["id"]), "") or "").strip()
+            ]
+            if missing:
+                QMessageBox.warning(dialog, "Не заполнены обязательные поля", "Заполните поля: " + ", ".join(missing))
+                return
             values["__source_records__"] = {
                 entity: (combo.currentData().id if combo.currentData() else None)
                 for entity, combo in source_combos.items()
             }
+            values["__template_snapshot__"] = template_snapshot or {
+                "template_id": template_id,
+                "name": doc.summary,
+                "version": doc.template_version or 1,
+                "fields": [dict(field) for field in template_fields],
+                "layout_json": (DocumentTemplate.get_by_id(template_id).layout_json if template_id and DocumentTemplate.get_by_id(template_id) else "[]"),
+            }
+            values["__template_snapshot__"]["fields"] = [
+                {
+                    "id": field["id"], "name": field["name"],
+                    "source_key": field.get("source_key", "") if isinstance(field, dict) else (field["source_key"] or ""),
+                    "field_type": field.get("field_type", "source") if isinstance(field, dict) else (field["field_type"] or "source"),
+                    "required": int(field.get("required", 0) if isinstance(field, dict) else field["required"] or 0),
+                    "order_num": int(field.get("order_num", 0) if isinstance(field, dict) else field["order_num"] or 0),
+                }
+                for field in template_fields
+            ]
+            if saved_values.get("__generated_file__"):
+                values["__generated_file__"] = saved_values["__generated_file__"]
             doc.template_values = json.dumps(values, ensure_ascii=False)
+            doc.template_snapshot = json.dumps(values["__template_snapshot__"], ensure_ascii=False)
+            doc.template_version = values["__template_snapshot__"].get("version", doc.template_version or 1)
             doc.content = "\n".join(
                 f"{field['name']}: {values.get(str(field['id']), '')}"
                 for field in template_fields
             )
         else:
             doc.content = controls[0][1].toPlainText().strip()
-        doc.save()
+        if template_fields:
+            with db.transaction():
+                doc.save()
+                from ui.document_templates_page import save_document_template_values
+                save_document_template_values(doc.id, [
+                    (field["id"], field["name"], field.get("source_key", "") if isinstance(field, dict) else (field["source_key"] or ""), field.get("field_type", "source") if isinstance(field, dict) else (field["field_type"] or "source"))
+                    for field in template_fields
+                ], values)
+        else:
+            doc.save()
+        file_update_error = None
+        if template_fields:
+            generated_file = saved_values.get("__generated_file__") or doc.location
+            if saved_values.get("__generated_file__") and not os.path.isfile(generated_file):
+                file_update_error = "Исходный файл не найден по сохранённому пути."
+            elif generated_file and os.path.isfile(generated_file):
+                try:
+                    from ui.document_templates_page import generate_template_file
+
+                    template = DocumentTemplate.get_by_id(template_id)
+                    if template and template_snapshot:
+                        template.layout_json = template_snapshot.get("layout_json", template.layout_json)
+                    if template and os.path.splitext(generated_file)[1].lower() in {".docx", ".xlsx"}:
+                        render_sources = {
+                            "patient": doc.patient,
+                            "document": doc,
+                            "doctor": doc.author,
+                            "group": doc.group,
+                            "__field_values__": {
+                                field_id: values.get(field_id, "")
+                                for field_id, _editor, _source_key in controls
+                            },
+                        }
+                        render_sources.update(source_objects)
+                        fields_for_export = [
+                            (field["id"], field["name"], field["source_key"] or "", field["field_type"] or "source")
+                            for field in template_fields
+                        ]
+                        generate_template_file(template, fields_for_export, render_sources, generated_file)
+                except Exception as exc:
+                    file_update_error = str(exc)
         self._load_documents()
+        if file_update_error:
+            QMessageBox.warning(
+                self,
+                "Содержимое сохранено",
+                f"Данные сохранены в PULSAR, но файл документа не удалось обновить:\n{file_update_error}",
+            )
 
     @staticmethod
     def _template_source_value(source_key, objects):

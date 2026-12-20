@@ -1077,6 +1077,40 @@ class Database:
         )
         cursor.execute(
             """
+            CREATE TABLE IF NOT EXISTS document_source_fields (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_key TEXT NOT NULL UNIQUE,
+                entity_key TEXT NOT NULL DEFAULT '',
+                table_name TEXT NOT NULL DEFAULT '',
+                column_name TEXT NOT NULL DEFAULT '',
+                display_name TEXT NOT NULL,
+                value_type TEXT NOT NULL DEFAULT 'text',
+                is_manual INTEGER NOT NULL DEFAULT 0,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_source_relations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                relation_key TEXT NOT NULL UNIQUE,
+                parent_entity TEXT NOT NULL,
+                child_entity TEXT NOT NULL,
+                parent_attribute TEXT NOT NULL,
+                child_attribute TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS document_template_fields (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 template_id INTEGER NOT NULL,
@@ -1091,7 +1125,12 @@ class Database:
         self._ensure_table_columns(
             cursor,
             "document_template_fields",
-            [("source_key", "TEXT DEFAULT ''")],
+            [("source_key", "TEXT DEFAULT ''"), ("source_field_id", "INTEGER")],
+        )
+        self._ensure_table_columns(
+            cursor,
+            "document_templates",
+            [("layout_json", "TEXT DEFAULT ''"), ("version", "INTEGER NOT NULL DEFAULT 1")],
         )
 
         self._ensure_table_columns(
@@ -1164,9 +1203,30 @@ class Database:
             ("group_id", "INTEGER"),
             ("template_id", "INTEGER"),
             ("template_values", "TEXT"),
+            ("template_version", "INTEGER"),
+            ("template_snapshot", "TEXT"),
             ("content", "TEXT"),
         ]
         self._ensure_table_columns(cursor, "documents", doc_new_columns)
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_template_values (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document_id INTEGER NOT NULL,
+                template_field_id INTEGER,
+                field_key TEXT NOT NULL DEFAULT '',
+                field_label TEXT NOT NULL DEFAULT '',
+                value TEXT NOT NULL DEFAULT '',
+                source_entity TEXT NOT NULL DEFAULT '',
+                source_record_id INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(document_id, template_field_id),
+                FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
+                FOREIGN KEY (template_field_id) REFERENCES document_template_fields(id) ON DELETE SET NULL
+            )
+            """
+        )
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS plans (
@@ -3281,6 +3341,8 @@ class Document:
     group_id: Optional[int] = None  # Связь с признаком
     template_id: Optional[int] = None
     template_values: str = ""
+    template_version: Optional[int] = None
+    template_snapshot: str = ""
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -3334,8 +3396,8 @@ class Document:
         cursor = db.execute(
             """
             INSERT OR REPLACE INTO documents
-            (id, uuid, patient_id, classification, doc_date, author_id, doc_type, summary, content, location, patient_personal_number, doc_number, encounter_id, group_id, template_id, template_values, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, uuid, patient_id, classification, doc_date, author_id, doc_type, summary, content, location, patient_personal_number, doc_number, encounter_id, group_id, template_id, template_values, template_version, template_snapshot, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 self.id,
@@ -3354,6 +3416,8 @@ class Document:
                 self.group_id,
                 self.template_id,
                 self.template_values,
+                self.template_version,
+                self.template_snapshot,
                 self.created_at.isoformat() if self.created_at else None,
                 self.updated_at.isoformat() if self.updated_at else None,
             ),
@@ -4270,6 +4334,8 @@ class DocumentTemplate:
     uuid: str = ""
     name: str = ""
     formats: str = "WORD, EXCEL"
+    layout_json: str = ""
+    version: int = 1
     created_by_id: int = 0
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -4287,14 +4353,16 @@ class DocumentTemplate:
         db.execute(
             """
             INSERT OR REPLACE INTO document_templates
-            (id, uuid, name, formats, created_by_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (id, uuid, name, formats, layout_json, version, created_by_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 self.id,
                 self.uuid,
                 self.name,
                 self.formats,
+                self.layout_json,
+                self.version,
                 self.created_by_id,
                 self.created_at.isoformat() if self.created_at else None,
                 self.updated_at.isoformat() if self.updated_at else None,

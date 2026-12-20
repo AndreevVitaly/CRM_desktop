@@ -8,7 +8,12 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
-$python = "py"
+$pythonCommand = Get-Command "python" -ErrorAction SilentlyContinue
+if ($pythonCommand) {
+  $python = $pythonCommand.Source
+} else {
+  $python = "py"
+}
 $distDir = Join-Path $root "dist\PULSAR"
 $internalDb = Join-Path $distDir "_internal\medcrm.db"
 $installerScript = Join-Path $root "installer\PULSAR.iss"
