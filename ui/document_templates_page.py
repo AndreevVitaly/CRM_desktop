@@ -645,7 +645,7 @@ class TemplateLayoutDialog(QDialog):
         row = self.table.rowCount()
         self.table.insertRow(row)
         kind_combo = QComboBox()
-        kind_combo.setStyleSheet("QComboBox { font-size: 9pt; padding: 2px 6px; min-width: 0; min-height: 28px; } QComboBox QAbstractItemView { font-size: 9pt; }")
+        kind_combo.setStyleSheet("QComboBox { font-size: 9pt; padding: 2px 6px; min-width: 0; min-height: 28px; border: none; border-radius: 0; background: transparent; } QComboBox:focus, QComboBox:on { border: none; border-radius: 0; background: transparent; } QComboBox QAbstractItemView { font-size: 9pt; }")
         for label, value in (("Поле шаблона", "field"), ("Заголовок", "heading"), ("Текст", "text")):
             kind_combo.addItem(label, value)
         kind_combo.setCurrentIndex(max(0, kind_combo.findData(kind)))
@@ -657,7 +657,7 @@ class TemplateLayoutDialog(QDialog):
         self.table.setRowHeight(row, 42)
         if kind == "field":
             content = QComboBox()
-            content.setStyleSheet("QComboBox { font-size: 9pt; padding: 2px 6px; min-width: 0; min-height: 28px; } QComboBox QAbstractItemView { font-size: 9pt; }")
+            content.setStyleSheet("QComboBox { font-size: 9pt; padding: 2px 6px; min-width: 0; min-height: 28px; border: none; border-radius: 0; background: transparent; } QComboBox:focus, QComboBox:on { border: none; border-radius: 0; background: transparent; } QComboBox QAbstractItemView { font-size: 9pt; }")
             for field in self.fields:
                 content.addItem(field["name"], field["id"])
             index = content.findData(field_id)
