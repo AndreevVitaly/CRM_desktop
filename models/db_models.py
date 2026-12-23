@@ -1130,7 +1130,11 @@ class Database:
         self._ensure_table_columns(
             cursor,
             "document_templates",
-            [("layout_json", "TEXT DEFAULT ''"), ("version", "INTEGER NOT NULL DEFAULT 1")],
+            [
+                ("layout_json", "TEXT DEFAULT ''"),
+                ("data_tree_json", "TEXT DEFAULT ''"),
+                ("version", "INTEGER NOT NULL DEFAULT 1"),
+            ],
         )
 
         self._ensure_table_columns(
@@ -4335,6 +4339,7 @@ class DocumentTemplate:
     name: str = ""
     formats: str = "WORD, EXCEL"
     layout_json: str = ""
+    data_tree_json: str = ""
     version: int = 1
     created_by_id: int = 0
     created_at: Optional[datetime] = None
@@ -4353,8 +4358,8 @@ class DocumentTemplate:
         db.execute(
             """
             INSERT OR REPLACE INTO document_templates
-            (id, uuid, name, formats, layout_json, version, created_by_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, uuid, name, formats, layout_json, data_tree_json, version, created_by_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 self.id,
@@ -4362,6 +4367,7 @@ class DocumentTemplate:
                 self.name,
                 self.formats,
                 self.layout_json,
+                self.data_tree_json,
                 self.version,
                 self.created_by_id,
                 self.created_at.isoformat() if self.created_at else None,

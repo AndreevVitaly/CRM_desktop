@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -21,6 +22,8 @@ from PyQt6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QTextBrowser,
     QTextEdit,
     QStyledItemDelegate,
@@ -185,6 +188,18 @@ def filter_related_records(entity, records, selected_sources, relations):
             if getattr(record, relation["child_attribute"], None) == parent_value
         ]
     return filtered
+
+
+def configured_template_relations(template, all_relations):
+    """Return the template's explicit tree, or legacy catalog relations if unset."""
+    try:
+        tree = json.loads(getattr(template, "data_tree_json", "") or "{}")
+    except (TypeError, ValueError):
+        tree = {}
+    if not isinstance(tree, dict) or not tree.get("configured"):
+        return list(all_relations), False
+    keys = set(tree.get("relations", []))
+    return [row for row in all_relations if row["relation_key"] in keys], True
 
 
 def save_document_template_values(document_id, fields, values):
@@ -576,6 +591,144 @@ class TemplateFieldsDialog(QDialog):
         self.accept()
 
 
+class TemplateDataTreeDialog(QDialog):
+    """Edit explicit, multi-branch data paths used during document generation."""
+
+    ROOT_ENTITY = "patient"
+
+    def __init__(self, template, parent=None):
+        super().__init__(parent)
+        self.template = template
+        self.setWindowTitle(f"Дерево данных: {template.name}")
+        self.resize(760, 500)
+        self.setStyleSheet(get_main_stylesheet())
+        root = QVBoxLayout(self)
+        root.addWidget(QLabel(
+            "Выберите узел и добавьте связь. От одного узла можно провести несколько ветвей; "
+            "при формировании записи будут отбираться по выбранному пути."
+        ))
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Путь данных", "Источник", "Следующий уровень"])
+        self.tree.setColumnWidth(0, 360)
+        self.tree.setColumnWidth(1, 150)
+        root_item = QTreeWidgetItem(["Категория АА", "patient", "Корень"])
+        root_item.setData(0, Qt.ItemDataRole.UserRole, ("root", "patient"))
+        self.tree.addTopLevelItem(root_item)
+        self.tree.setCurrentItem(root_item)
+        self._load_tree()
+        root.addWidget(self.tree, 1)
+
+        controls = QHBoxLayout()
+        add = QPushButton("Добавить ветвь")
+        add.clicked.connect(self._add_branch)
+        remove = QPushButton("Удалить ветвь")
+        remove.setObjectName("dangerBtn")
+        remove.clicked.connect(self._remove_branch)
+        controls.addWidget(add)
+        controls.addWidget(remove)
+        controls.addStretch()
+        root.addLayout(controls)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText("Сохранить дерево")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Отмена")
+        buttons.accepted.connect(self._save)
+        buttons.rejected.connect(self.reject)
+        root.addWidget(buttons)
+
+    def _relations(self):
+        return db.fetchall(
+            "SELECT relation_key, parent_entity, child_entity, display_name "
+            "FROM document_source_relations WHERE enabled = 1 ORDER BY display_name"
+        )
+
+    def _load_tree(self):
+        try:
+            saved = json.loads(self.template.data_tree_json or "{}")
+        except (TypeError, ValueError):
+            saved = {}
+        keys = saved.get("relations", []) if isinstance(saved, dict) else []
+        if not keys:
+            return
+        relation_map = {row["relation_key"]: row for row in self._relations()}
+        placed = {self.ROOT_ENTITY: self.tree.topLevelItem(0)}
+        pending = list(keys)
+        while pending:
+            progressed = False
+            for key in pending[:]:
+                relation = relation_map.get(key)
+                if not relation or relation["parent_entity"] not in placed:
+                    continue
+                parent = placed[relation["parent_entity"]]
+                item = QTreeWidgetItem([
+                    relation["display_name"],
+                    relation["parent_entity"],
+                    relation["child_entity"],
+                ])
+                item.setData(0, Qt.ItemDataRole.UserRole, (key, relation["child_entity"]))
+                parent.addChild(item)
+                placed[relation["child_entity"]] = item
+                pending.remove(key)
+                progressed = True
+            if not progressed:
+                break
+        self.tree.expandAll()
+
+    def _add_branch(self):
+        parent = self.tree.currentItem() or self.tree.topLevelItem(0)
+        data = parent.data(0, Qt.ItemDataRole.UserRole) or ("root", self.ROOT_ENTITY)
+        parent_entity = data[1]
+        existing_keys = self._selected_relation_keys()
+        choices = [row for row in self._relations()
+                   if row["parent_entity"] == parent_entity
+                   and row["relation_key"] not in existing_keys]
+        if not choices:
+            QMessageBox.information(self, "Дерево данных", "Для этого узла нет доступных новых ветвей.")
+            return
+        labels = [row["display_name"] for row in choices]
+        label, accepted = QInputDialog.getItem(self, "Новая ветвь", "Связь:", labels, 0, False)
+        if not accepted:
+            return
+        relation = choices[labels.index(label)]
+        child = QTreeWidgetItem([relation["display_name"], parent_entity, relation["child_entity"]])
+        child.setData(0, Qt.ItemDataRole.UserRole, (relation["relation_key"], relation["child_entity"]))
+        parent.addChild(child)
+        parent.setExpanded(True)
+        self.tree.setCurrentItem(child)
+
+    def _selected_relation_keys(self):
+        keys = []
+        def walk(item):
+            for index in range(item.childCount()):
+                child = item.child(index)
+                key, _entity = child.data(0, Qt.ItemDataRole.UserRole)
+                keys.append(key)
+                walk(child)
+        walk(self.tree.topLevelItem(0))
+        return keys
+
+    def _remove_branch(self):
+        item = self.tree.currentItem()
+        if not item or item.parent() is None:
+            QMessageBox.information(self, "Дерево данных", "Корневую категорию АА удалить нельзя.")
+            return
+        item.parent().removeChild(item)
+
+    def _save(self):
+        relation_keys = self._selected_relation_keys()
+        db.execute(
+            "UPDATE document_templates SET data_tree_json = ?, version = version + 1, updated_at = ? WHERE id = ?",
+            (json.dumps({"configured": True, "root": self.ROOT_ENTITY, "relations": relation_keys}, ensure_ascii=False),
+             datetime.now().isoformat(), self.template.id),
+        )
+        db.commit()
+        self.template.data_tree_json = json.dumps(
+            {"configured": True, "root": self.ROOT_ENTITY, "relations": relation_keys},
+            ensure_ascii=False,
+        )
+        self.template.version += 1
+        self.accept()
+
+
 class TemplateLayoutDialog(QDialog):
     """Simple page composer: arrange fields, headings, and free text."""
 
@@ -781,13 +934,20 @@ class TemplateGenerateDialog(QDialog):
             for _field_id, _name, key, _field_type in fields
             if "." in (key or "")
         }
-        for relation in db.fetchall("SELECT parent_entity, child_entity FROM document_source_relations WHERE enabled = 1"):
+        all_relations = db.fetchall("SELECT * FROM document_source_relations WHERE enabled = 1")
+        self.relations, tree_configured = configured_template_relations(template, all_relations)
+        for relation in self.relations:
             if relation["child_entity"] in entities and relation["parent_entity"] not in {"patient", "custom"}:
                 entities.add(relation["parent_entity"])
+            if tree_configured:
+                entities.add(relation["parent_entity"])
+                entities.add(relation["child_entity"])
         self.source_combos = {}
         self._refreshing_sources = False
-        self.relations = db.fetchall("SELECT * FROM document_source_relations WHERE enabled = 1")
-        for entity in ("doctor", "document", "document_ref", "encounter", "plan", "plan_item", "km", "group"):
+        self.parent_entities = {}
+        for relation in self.relations:
+            self.parent_entities.setdefault(relation["child_entity"], set()).add(relation["parent_entity"])
+        for entity in ("encounter", "plan", "document", "document_ref", "plan_item", "km", "group", "doctor"):
             if entity not in entities:
                 continue
             combo = QComboBox()
@@ -795,8 +955,7 @@ class TemplateGenerateDialog(QDialog):
             combo.setMinimumHeight(34)
             self.source_combos[entity] = combo
             self.form.addRow(self.SOURCE_TITLES[entity], combo)
-            if entity in {"plan", "encounter", "document"}:
-                combo.currentIndexChanged.connect(self._refresh_related)
+            combo.currentIndexChanged.connect(self._refresh_related)
         self.manual_fields = {}
         for field_id, name, source_key, field_type in fields:
             if source_key == "custom.multiline" or (field_type or "").lower() in {"multiline", "textarea", "long_text"}:
@@ -852,6 +1011,17 @@ class TemplateGenerateDialog(QDialog):
         for entity, combo in self.source_combos.items():
             current = combo.currentData()
             current_id = getattr(current, "id", None)
+            parents = self.parent_entities.get(entity, set())
+            available_parents = [parent for parent in parents if selected_sources.get(parent) is not None]
+            if parents and not available_parents:
+                combo.blockSignals(True)
+                combo.clear()
+                combo.addItem("Сначала выберите родительскую запись", None)
+                combo.setEnabled(False)
+                combo.blockSignals(False)
+                selected_sources[entity] = None
+                continue
+            combo.setEnabled(True)
             records = [
                 record for _label, record in options.get(entity, [])
             ]
@@ -1008,6 +1178,10 @@ class DocumentTemplatesPage(QWidget):
         fields_button = QPushButton("Настроить поля")
         fields_button.clicked.connect(self._edit_fields)
         toolbar_layout.addWidget(fields_button)
+        tree_button = QPushButton("Дерево данных")
+        tree_button.setToolTip("Настроить многошаговые связи и ветви источников")
+        tree_button.clicked.connect(self._edit_data_tree)
+        toolbar_layout.addWidget(tree_button)
         layout_button = QPushButton("Макет документа")
         layout_button.clicked.connect(self._edit_layout)
         toolbar_layout.addWidget(layout_button)
@@ -1021,12 +1195,13 @@ class DocumentTemplatesPage(QWidget):
         toolbar_layout.addStretch()
         layout.addWidget(toolbar)
 
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Название шаблона", "Форматы", "Поля"])
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Название шаблона", "Форматы", "Поля", "Ветви данных"])
         template_header = self.table.horizontalHeader()
         template_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         template_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
         template_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        template_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setColumnWidth(1, 150)
         self.table.verticalHeader().setDefaultSectionSize(34)
         self.table.verticalHeader().setFixedWidth(42)
@@ -1055,6 +1230,14 @@ class DocumentTemplatesPage(QWidget):
                 (template.id,),
             )
             self.table.setItem(row, 2, QTableWidgetItem(", ".join(field["name"] for field in fields) or "Поля не добавлены"))
+            try:
+                tree = json.loads(template.data_tree_json or "{}")
+            except (TypeError, ValueError):
+                tree = {}
+            configured = isinstance(tree, dict) and tree.get("configured")
+            branch_count = len(tree.get("relations", [])) if isinstance(tree, dict) else 0
+            branch_text = f"{branch_count} связей" if configured else "Не настроено"
+            self.table.setItem(row, 3, QTableWidgetItem(branch_text))
 
     def _add_template(self):
         dialog = TemplateDialog(self)
@@ -1081,6 +1264,14 @@ class DocumentTemplatesPage(QWidget):
             QMessageBox.information(self, "Конструктор документов", "Выберите шаблон.")
             return
         if TemplateFieldsDialog(template, self).exec():
+            self._load_templates()
+
+    def _edit_data_tree(self):
+        template = self._selected_template()
+        if not template:
+            QMessageBox.information(self, "Конструктор документов", "Выберите шаблон.")
+            return
+        if TemplateDataTreeDialog(template, self).exec():
             self._load_templates()
 
     def _edit_layout(self):

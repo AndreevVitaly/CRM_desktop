@@ -77,7 +77,7 @@ class DatabaseMigrationTests(unittest.TestCase):
         document_columns = {row[1] for row in connection.execute("PRAGMA table_info(documents)")}
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-        self.assertTrue({"layout_json", "version"}.issubset(template_columns))
+        self.assertTrue({"layout_json", "data_tree_json", "version"}.issubset(template_columns))
         self.assertTrue({"source_key", "source_field_id"}.issubset(field_columns))
         self.assertTrue({"template_version", "template_snapshot"}.issubset(document_columns))
         self.assertTrue({"document_source_fields", "document_source_relations", "document_template_values"}.issubset(tables))

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from docx import Document as WordDocument
 from openpyxl import load_workbook
 
-from ui.document_templates_page import generate_template_file
+from ui.document_templates_page import configured_template_relations, generate_template_file
 
 
 class DocumentTemplateGenerationTests(unittest.TestCase):
@@ -55,6 +55,29 @@ class DocumentTemplateGenerationTests(unittest.TestCase):
             ("Подготовлено системой", None),
             ("Позывной", "Сокол"),
         ])
+
+    def test_unconfigured_tree_keeps_legacy_relation_behavior(self):
+        relations = [
+            {"relation_key": "patient_encounter"},
+            {"relation_key": "plan_item"},
+        ]
+        selected, configured = configured_template_relations(
+            SimpleNamespace(data_tree_json=""), relations
+        )
+        self.assertFalse(configured)
+        self.assertEqual(selected, relations)
+
+    def test_configured_tree_limits_relations_to_selected_branches(self):
+        relations = [
+            {"relation_key": "patient_encounter"},
+            {"relation_key": "patient_plan"},
+        ]
+        tree = json.dumps({"configured": True, "relations": ["patient_plan"]})
+        selected, configured = configured_template_relations(
+            SimpleNamespace(data_tree_json=tree), relations
+        )
+        self.assertTrue(configured)
+        self.assertEqual(selected, [relations[1]])
 
 
 if __name__ == "__main__":
