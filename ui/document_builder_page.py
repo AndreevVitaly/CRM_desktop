@@ -1,0 +1,121 @@
+"""Минимальная начальная страница конструктора документов."""
+
+from datetime import datetime
+import uuid
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QComboBox,
+    QHeaderView,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from models.db_models import User, db
+from ui.styles import get_main_stylesheet
+
+
+class CreateTemplateDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Создать шаблон")
+        self.setMinimumWidth(420)
+        form = QFormLayout(self)
+        self.name_input = QLineEdit()
+        self.name_input.setPlaceholderText("Например: Справка о работнике")
+        form.addRow("Название шаблона", self.name_input)
+        self.type_combo = QComboBox()
+        self.type_combo.addItems(["Справка", "Отчёт", "План", "Форма"])
+        form.addRow("Тип документа", self.type_combo)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText("Создать")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Отмена")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def name(self):
+        return self.name_input.text().strip()
+
+    def document_type(self):
+        return self.type_combo.currentText()
+
+
+class DocumentBuilderPage(QWidget):
+    def __init__(self, user: User):
+        super().__init__()
+        self.user = user
+        self.setStyleSheet(get_main_stylesheet())
+        layout = QVBoxLayout(self)
+
+        create_button = QPushButton("Создать шаблон")
+        create_button.setObjectName("primaryBtn")
+        create_button.clicked.connect(self._create_template)
+        layout.addWidget(create_button, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["№", "Название шаблона", "Тип документа", "Создан"])
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        self.table.setColumnWidth(0, 64)
+        self.table.setColumnWidth(2, 160)
+        self.table.setColumnWidth(3, 180)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        layout.addWidget(self.table, 1)
+        self._load_templates()
+
+    def update_theme(self):
+        self.setStyleSheet(get_main_stylesheet())
+
+    def _load_templates(self):
+        rows = db.fetchall(
+            "SELECT id, name, document_type, created_at FROM document_builder_templates "
+            "WHERE owner_id = ? AND is_active = 1 ORDER BY name COLLATE NOCASE",
+            (self.user.id,),
+        )
+        self.table.setRowCount(0)
+        for data in rows:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            number = QTableWidgetItem(str(data["id"]))
+            number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.table.setItem(row, 0, number)
+            self.table.setItem(row, 1, QTableWidgetItem(data["name"]))
+            self.table.setItem(row, 2, QTableWidgetItem(data["document_type"] or "Справка"))
+            self.table.setItem(row, 3, QTableWidgetItem(str(data["created_at"] or "")))
+
+    def _create_template(self):
+        dialog = CreateTemplateDialog(self)
+        if not dialog.exec():
+            return
+        name = dialog.name()
+        if not name:
+            QMessageBox.warning(self, "Создать шаблон", "Введите название шаблона.")
+            return
+        document_type = dialog.document_type()
+        now = datetime.now().isoformat()
+        db.execute(
+            """INSERT INTO document_builder_templates
+            (uuid, name, document_type, category, owner_id, fields_json, layout_json, version,
+             is_active, created_at, updated_at)
+            VALUES (?, ?, ?, 'AA', ?, '[]', '{}', 1, 1, ?, ?)""",
+            (str(uuid.uuid4()), name, document_type, self.user.id, now, now),
+        )
+        db.commit()
+        self._load_templates()
+

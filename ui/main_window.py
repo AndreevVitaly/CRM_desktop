@@ -252,11 +252,13 @@ class MainWindow(QMainWindow):
         # Статистика
         if user.role in (User.ROLE_ADMIN, User.ROLE_REGISTRAR, User.ROLE_LEAD):
             items["stats"] = ("Статистика", True)
+            items["document_builder"] = ("Конструктор документов", True)
             items["documents"] = ("Документы", True)
 
         if user.role == User.ROLE_DOCTOR:
             items["km"] = ("КМ", True)
             items["stats"] = ("Статистика", True)
+            items["document_builder"] = ("Конструктор документов", True)
 
         if user.role in (User.ROLE_DOCTOR, User.ROLE_NURSE):
             items["documents"] = ("Документы", True)
@@ -796,6 +798,7 @@ class MainWindow(QMainWindow):
         from ui.km_page import KmPage
         from ui.stats_page import StatsPage
         from ui.documents_page import DocumentsPage
+        from ui.document_builder_page import DocumentBuilderPage
         from ui.admin_page import AdminPage
 
         # Очищаем текущий виджет
@@ -833,6 +836,8 @@ class MainWindow(QMainWindow):
             page = StatsPage(self.user)
         elif page_id == "documents":
             page = DocumentsPage(self.user)
+        elif page_id == "document_builder":
+            page = DocumentBuilderPage(self.user)
         elif page_id == "admin":
             page = AdminPage(
                 self.user,
@@ -1071,6 +1076,9 @@ class MainWindow(QMainWindow):
                 "documents": lambda: __import__(
                     "ui.documents_page", fromlist=["DocumentsPage"]
                 ).DocumentsPage(self.user),
+                "document_builder": lambda: __import__(
+                    "ui.document_builder_page", fromlist=["DocumentBuilderPage"]
+                ).DocumentBuilderPage(self.user),
                 "admin": lambda: __import__(
                     "ui.admin_page", fromlist=["AdminPage"]
                 ).AdminPage(

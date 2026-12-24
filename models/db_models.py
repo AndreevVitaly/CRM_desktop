@@ -4410,6 +4410,35 @@ def init_db(db_path: str = "medcrm.db", password: str = ""):
         "document_source_fields",
     ):
         db.execute(f"DROP TABLE IF EXISTS {_table}")
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS document_builder_templates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            document_type TEXT NOT NULL DEFAULT 'Справка',
+            category TEXT NOT NULL DEFAULT 'AA',
+            owner_id INTEGER NOT NULL,
+            fields_json TEXT NOT NULL DEFAULT '[]',
+            layout_json TEXT NOT NULL DEFAULT '{}',
+            version INTEGER NOT NULL DEFAULT 1,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_document_builder_templates_owner "
+        "ON document_builder_templates(owner_id, is_active)"
+    )
+    columns = {row[1] for row in db.fetchall("PRAGMA table_info(document_builder_templates)")}
+    if "document_type" not in columns:
+        db.execute(
+            "ALTER TABLE document_builder_templates "
+            "ADD COLUMN document_type TEXT NOT NULL DEFAULT 'Справка'"
+        )
     db.commit()
     sync_patient_denormalized_fields()
     PatientMeetingSchedule.migrate_legacy()
