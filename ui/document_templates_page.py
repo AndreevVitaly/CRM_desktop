@@ -1204,17 +1204,31 @@ class DocumentTemplatesPage(QWidget):
         template_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setColumnWidth(1, 150)
         self.table.verticalHeader().setDefaultSectionSize(34)
-        self.table.verticalHeader().setFixedWidth(42)
+        self.table.verticalHeader().setFixedWidth(52)
+        self.table.verticalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(self.table, 1)
 
         self.setStyleSheet(get_main_stylesheet())
+        self._style_row_numbers()
         self._load_templates()
 
     def update_theme(self):
         """Обновляет палитру страницы после переключения темы."""
         self.setStyleSheet(get_main_stylesheet())
+        self._style_row_numbers()
+
+    def _style_row_numbers(self):
+        """Делает номера строк вертикального заголовка читаемыми в обеих темах."""
+        colors = get_colors()
+        self.table.verticalHeader().setStyleSheet(
+            f"QHeaderView {{ background-color: {colors['table_header_bg']}; }}"
+            f"QHeaderView::section {{ color: {colors['text']}; "
+            f"background-color: {colors['table_header_bg']}; border: none; "
+            f"border-bottom: 1px solid {colors['line']}; padding: 0 4px; "
+            f"font-size: 10pt; font-weight: 500; }}"
+        )
 
     def _load_templates(self):
         ensure_document_source_catalog()

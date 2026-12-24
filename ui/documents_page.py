@@ -300,8 +300,9 @@ class DocumentsPage(QWidget):
         if doc.doc_type == DOCUMENT_TYPE_MEETING:
             return "Встреча"
         if isinstance(doc.doc_type, str) and doc.doc_type.startswith("template:"):
-            template = DocumentTemplate.get_by_id(int(doc.doc_type.split(":", 1)[1])) if hasattr(DocumentTemplate, "get_by_id") else None
-            return f"Шаблон: {template.name}" if template else "Шаблон документа"
+            # Конструктор документов отключён, поэтому старая ссылка на шаблон
+            # не должна обращаться к удалённой таблице и ронять список документов.
+            return "Документ по прежнему шаблону"
         return doc.doc_type or "—"
 
     def _get_selected_document(self):
@@ -378,20 +379,16 @@ class DocumentsPage(QWidget):
                 template_id = int(doc.doc_type.split(":", 1)[1])
             except ValueError:
                 template_id = None
-        template_fields = db.fetchall(
-            "SELECT id, name, field_type, source_key, required, order_num FROM document_template_fields "
-            "WHERE template_id = ? ORDER BY order_num, id",
-            (template_id,),
-        ) if template_id else []
+        # Конструктор документов отключён вместе с его таблицами. Старые
+        # документы редактируются как обычные документы по основным полям.
+        template_fields = []
         try:
             saved_values = json.loads(doc.template_values or "{}")
         except (TypeError, ValueError):
             saved_values = {}
-        normalized_values = db.fetchall(
-            "SELECT template_field_id, field_key, field_label, value, source_entity, source_record_id "
-            "FROM document_template_values WHERE document_id = ? ORDER BY id",
-            (doc.id,),
-        )
+        # Хранилище шаблонов отключено; старые документы продолжают открываться
+        # по основным полям без обращения к удалённым таблицам конструктора.
+        normalized_values = []
         for saved in normalized_values:
             if saved["template_field_id"] is not None:
                 saved_values.setdefault(str(saved["template_field_id"]), saved["value"] or "")
@@ -399,14 +396,9 @@ class DocumentsPage(QWidget):
                 saved_values.setdefault("__source_records__", {}).setdefault(
                     saved["source_entity"], saved["source_record_id"]
                 )
-        template_snapshot = saved_values.get("__template_snapshot__")
-        if not template_snapshot and doc.template_snapshot:
-            try:
-                template_snapshot = json.loads(doc.template_snapshot)
-            except (TypeError, ValueError):
-                template_snapshot = None
-        if template_snapshot and template_snapshot.get("fields"):
-            template_fields = template_snapshot["fields"]
+        # Снимки старых шаблонов намеренно не активируем: таблицы конструктора
+        # удалены, поэтому документ должен открываться как обычный документ.
+        template_snapshot = None
         controls = []
         source_combos = {}
         source_objects = {"patient": doc.patient, "document": doc, "doctor": doc.author, "group": doc.group}

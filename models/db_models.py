@@ -4400,6 +4400,17 @@ def init_db(db_path: str = "medcrm.db", password: str = ""):
     global db
     db = Database(db_path, password)
     db.connect()
+    # Конструктор документов временно отключён: не оставляем его шаблоны
+    # и служебные таблицы в рабочей базе.
+    for _table in (
+        "document_template_values",
+        "document_template_fields",
+        "document_templates",
+        "document_source_relations",
+        "document_source_fields",
+    ):
+        db.execute(f"DROP TABLE IF EXISTS {_table}")
+    db.commit()
     sync_patient_denormalized_fields()
     PatientMeetingSchedule.migrate_legacy()
 
