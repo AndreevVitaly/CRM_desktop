@@ -1,4 +1,5 @@
-﻿"""
+from ui.persistent_table import QTableWidget
+"""
 Страница общего реестра документов
 """
 
@@ -9,7 +10,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QFrame,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QLineEdit,

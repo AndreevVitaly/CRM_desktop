@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """Минимальная начальная страница конструктора документов."""
 
 from datetime import datetime
@@ -14,7 +15,6 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,

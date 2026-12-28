@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Страница дашборда
 """
@@ -11,7 +12,6 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QScrollArea,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
 )

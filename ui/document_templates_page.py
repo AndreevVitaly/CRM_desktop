@@ -1,4 +1,5 @@
-﻿"""Конструктор пользовательских шаблонов документов."""
+from ui.persistent_table import QTableWidget
+"""Конструктор пользовательских шаблонов документов."""
 
 import json
 from html import escape as html_escape
@@ -19,7 +20,6 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QTabWidget,
     QTreeWidget,

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ui.persistent_table import QTableWidget
 
 from datetime import datetime
 
@@ -17,7 +18,6 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QTableWidget,
     QTableWidgetItem,
     QTextEdit,
     QVBoxLayout,

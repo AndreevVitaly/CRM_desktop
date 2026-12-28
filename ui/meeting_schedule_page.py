@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Patient meeting schedule page.
 """
@@ -20,7 +21,6 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStyledItemDelegate,
-    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -40,11 +40,11 @@ from ui.styles import FONTS, RADIUS, get_colors, get_main_stylesheet
 from ui.category_visuals import CategoryUnderlineDelegate, mark_category_item
 
 SCHEDULE_ROW_HEIGHT = 40
-SCHEDULE_STATUS_MARKER_WIDTH = 38
-SCHEDULE_STATUS_MARKER_HEIGHT = 34
+SCHEDULE_STATUS_MARKER_WIDTH = 24
+SCHEDULE_STATUS_MARKER_HEIGHT = 26
 SCHEDULE_STATUS_MARKER_RADIUS = 8
 PATIENT_COLUMN_WIDTH = 230
-SCHEDULE_DAY_COLUMN_WIDTH = 38
+SCHEDULE_DAY_COLUMN_WIDTH = 28
 SCHEDULE_TOTAL_COLUMN_WIDTH = 70
 SCHEDULE_STATUS_COLORS = {
     PatientMeetingSchedule.STATUS_PLANNED: "#059669",
@@ -299,6 +299,7 @@ class MeetingSchedulePage(QWidget):
         self.status_combo.addItem("Все отметки", "")
         self.status_combo.addItem("Запланировано", PatientMeetingSchedule.STATUS_PLANNED)
         self.status_combo.addItem("Исполнено", PatientMeetingSchedule.STATUS_COMPLETED)
+        self.status_combo.addItem("Задокументирована", "DOCUMENTED")
         self.status_combo.addItem("Без отметок", "EMPTY")
         self.status_combo.setFixedWidth(170)
         self.status_combo.setFixedHeight(34)
@@ -422,6 +423,7 @@ class MeetingSchedulePage(QWidget):
 
     def _create_schedule_table(self) -> QTableWidget:
         table = QTableWidget()
+        table.setProperty("fixedCalendarColumns", True)
         table.verticalHeader().setVisible(False)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -571,6 +573,8 @@ class MeetingSchedulePage(QWidget):
                 for meeting_date in month_dates
             )
             if self.status_filter == "EMPTY" and not statuses and not has_documented_meetings:
+                result.append(patient)
+            elif self.status_filter == "DOCUMENTED" and has_documented_meetings:
                 result.append(patient)
             elif self.status_filter in statuses:
                 result.append(patient)

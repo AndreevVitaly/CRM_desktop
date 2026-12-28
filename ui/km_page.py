@@ -1,3 +1,5 @@
+from ui.persistent_table import QTableWidget
+from html import escape
 """
 Страница КМ (Комиссионные Мероприятия)
 """
@@ -9,11 +11,12 @@ from PyQt6.QtWidgets import (
     QLabel,
     QFrame,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QLineEdit,
     QComboBox,
+    QDialog,
+    QTextBrowser,
 )
 from PyQt6.QtCore import Qt
 
@@ -162,6 +165,7 @@ class KmPage(QWidget):
         table.setAlternatingRowColors(False)
         table.verticalHeader().setVisible(False)
         table.setShowGrid(True)
+        table.doubleClicked.connect(self._show_record)
 
         return table
 
@@ -189,6 +193,8 @@ class KmPage(QWidget):
                     continue
 
             filtered_records.append(record)
+
+        self.filtered_records = filtered_records
 
         for idx, record in enumerate(filtered_records):
             row = self.table.rowCount()
@@ -228,6 +234,58 @@ class KmPage(QWidget):
             self.table.setItem(row, 8, QTableWidgetItem(measures))
 
         self.update_count_label(len(filtered_records))
+
+    def _show_record(self, index):
+        row = index.row()
+        if row < 0 or row >= len(self.filtered_records):
+            return
+        record = self.filtered_records[row]
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Данные по личности — {record.full_name or record.callsign or 'КМ'}")
+        dialog.resize(760, 600)
+        dialog.setMinimumSize(560, 400)
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(20, 20, 20, 16)
+        layout.setSpacing(12)
+        title = QLabel(record.full_name or record.callsign or "Данные по личности")
+        title.setStyleSheet("font-size: 13pt; font-weight: 600;")
+        layout.addWidget(title)
+        colors = get_colors()
+        fields = (
+            ("Позывной", record.callsign),
+            ("Личный номер", record.personal_number),
+            ("№ документа", record.document_number),
+            ("Должность", record.position),
+            ("ФИО", record.full_name),
+            ("Место работы", record.workplace),
+            ("Суть информации", record.info_essence),
+            ("Принятые меры", record.measures_taken),
+        )
+        parts = []
+        for label, value in fields:
+            text = escape(str(value or "—")).replace("\n", "<br>")
+            parts.append(
+                f'<tr><td class="label">{escape(label)}</td>'
+                f'<td class="value">{text}</td></tr>'
+            )
+        viewer = QTextBrowser(dialog)
+        viewer.setOpenExternalLinks(False)
+        viewer.setStyleSheet(
+            f"QTextBrowser {{ background: {colors['surface']}; color: {colors['text']}; "
+            f"border: 1px solid {colors['line']}; border-radius: {RADIUS['md']}px; "
+            "padding: 12px; font-size: 9pt; }}"
+        )
+        viewer.setHtml(
+            f'<style>table{{width:100%;border-collapse:collapse;}}'
+            f'td{{padding:5px 8px;vertical-align:top;}}'
+            f'.label{{color:{colors["text_muted"]};font-weight:600;width:145px;}}'
+            '</style><table>' + "".join(parts) + '</table>'
+        )
+        layout.addWidget(viewer, 1)
+        close_button = QPushButton("Закрыть")
+        close_button.clicked.connect(dialog.accept)
+        layout.addWidget(close_button, alignment=Qt.AlignmentFlag.AlignRight)
+        dialog.exec()
 
     def update_count_label(self, count: int):
         """Обновление метки с количеством записей"""

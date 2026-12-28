@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ui.persistent_table import QTableWidget
 
 from pathlib import Path
 
@@ -14,7 +15,6 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,

@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Окно редактирования встречи (Encounter Edit Form)
 Расширенная форма с полями: результат встречи, информация от категории АА,
@@ -16,7 +17,6 @@ from PyQt6.QtWidgets import (
     QTextEdit,
     QMessageBox,
     QGroupBox,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QDateEdit,

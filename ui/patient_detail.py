@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Детальная карточка категории АА
 """
@@ -10,7 +11,6 @@ from PyQt6.QtWidgets import (
     QFrame,
     QPushButton,
     QTabWidget,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QTextEdit,

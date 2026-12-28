@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Страница списка категорий АА
 """
@@ -11,7 +12,6 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QLineEdit,
     QComboBox,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QMessageBox,

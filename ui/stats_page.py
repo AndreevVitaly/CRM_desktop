@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Страница статистики
 """
@@ -9,7 +10,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QFrame,
     QComboBox,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QGridLayout,

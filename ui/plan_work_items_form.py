@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Форма работы с планом - добавление/редактирование пунктов плана работы с категорией АА
 """
@@ -8,7 +9,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QMessageBox,

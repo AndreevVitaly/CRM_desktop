@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """Страница таблицы «Модель»."""
 
 from PyQt6.QtCore import Qt
@@ -15,7 +16,6 @@ from PyQt6.QtWidgets import (
     QMenu,
     QPushButton,
     QSpinBox,
-    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QHBoxLayout,

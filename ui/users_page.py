@@ -1,3 +1,4 @@
+from ui.persistent_table import QTableWidget
 """
 Страница управления пользователями
 """
@@ -9,7 +10,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QFrame,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QComboBox,
