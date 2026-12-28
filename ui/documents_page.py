@@ -18,12 +18,14 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QScrollArea,
     QTextEdit,
+    QTextBrowser,
     QDialogButtonBox,
     QComboBox,
 )
 from PyQt6.QtCore import Qt
 import json
 import os
+from html import escape
 
 from models.db_models import (
     User, Document, DocumentTemplate, DOCUMENT_TYPE_PLAN, DOCUMENT_TYPE_MEETING,
@@ -211,10 +213,7 @@ class DocumentsPage(QWidget):
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.verticalHeader().setVisible(False)
         table.setShowGrid(True)
-        if self.user.role == User.ROLE_NURSE:
-            table.doubleClicked.connect(lambda *_: self._open_selected_document())
-        else:
-            table.doubleClicked.connect(lambda *_: self._edit_selected_document())
+        table.doubleClicked.connect(lambda *_: self._open_selected_document())
 
         return table
 
@@ -343,7 +342,36 @@ class DocumentsPage(QWidget):
             )
             return
 
-        self._edit_document_content(doc)
+        patient = doc.patient
+        if doc.doc_type == DOCUMENT_TYPE_MEETING and patient:
+            encounter = doc.encounter
+            if not encounter:
+                encounter = Encounter()
+                encounter.patient_id = patient.id
+                encounter.doctor_id = (
+                    self.user.id if self.user.role == User.ROLE_DOCTOR
+                    else doc.author_id or self.user.id
+                )
+                encounter.started_at = doc.doc_date
+                encounter.reason = doc.summary or ""
+                encounter.status = Encounter.STATUS_FINISHED
+                encounter.document_id = doc.id
+                encounter.save()
+                doc.encounter_id = encounter.id
+                doc.save()
+            from ui.encounter_edit_form import EncounterEditDialog
+
+            dialog = EncounterEditDialog(self.user, patient, encounter)
+            if dialog.exec():
+                self._load_documents()
+        elif doc.doc_type == DOCUMENT_TYPE_PLAN and patient:
+            from ui.plan_work_items_form import PlanWorkItemsFormDialog
+
+            dialog = PlanWorkItemsFormDialog(self.user, patient, doc)
+            if dialog.exec():
+                self._load_documents()
+        else:
+            self._edit_document_content(doc)
 
     def _edit_document_requisites(self):
         if self.user.role == User.ROLE_NURSE:
@@ -726,71 +754,68 @@ class DocumentsPage(QWidget):
 
         dialog = QDialog(self)
         doc_title_number = doc.doc_number or f"ID {doc.id}"
-        dialog.setWindowTitle(f"Документ №{doc_title_number}")
-        dialog.resize(700, 520)
-        dialog.setMinimumSize(600, 420)
+        dialog.setWindowTitle(f"Просмотр документа №{doc_title_number}")
+        dialog.resize(860, 680)
+        dialog.setMinimumSize(640, 440)
 
         colors = get_colors()
         layout = QVBoxLayout(dialog)
-        layout.setSpacing(16)
-        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(14)
+        layout.setContentsMargins(24, 24, 24, 20)
 
         title = QLabel(f"Документ №{doc_title_number}")
+        title.setStyleSheet("font-size: 16pt; font-weight: 600;")
         layout.addWidget(title)
-
-        info_frame = QFrame()
-        info_frame.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {colors['surface_muted']};
-                border-radius: {RADIUS['md']}px;
-                padding: 12px;
-            }}
-        """
-        )
-        info_layout = QFormLayout(info_frame)
-        info_layout.setSpacing(4)
-        info_layout.setHorizontalSpacing(12)
-        info_layout.setVerticalSpacing(4)
-        info_layout.setLabelAlignment(
-            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight
-        )
 
         current_patient_number = (
             (patient.personal_number if patient else "")
             or doc.patient_personal_number
             or "—"
         )
-
-        fields = [
-            ("Категория АА:", patient.callsign if patient else "—"),
-            ("Признак:", group.name if group else "—"),
-            ("Номер документа:", str(doc.doc_number) if doc.doc_number else "—"),
-            ("Гриф секретности:", doc.classification_display),
-            ("Дата:", doc.doc_date.strftime("%d.%m.%Y") if doc.doc_date else "—"),
-            ("Автор:", author.full_name if author else "—"),
-            ("Вид документа:", self._get_doc_type_display(doc)),
-            ("Краткое содержание:", doc.summary or "—"),
-            ("Содержимое:", doc.content or "—"),
-            ("Куда приобщён:", doc.location or "—"),
-            ("Личный номер категории АА:", current_patient_number),
+        metadata = [
+            ("Вид документа", self._get_doc_type_display(doc)),
+            ("Дата", doc.doc_date.strftime("%d.%m.%Y") if doc.doc_date else "—"),
+            ("Категория АА", patient.callsign if patient else "—"),
+            ("Личный номер", current_patient_number),
+            ("Признак", group.name if group else "—"),
+            ("Гриф секретности", doc.classification_display),
+            ("Автор", author.full_name if author else "—"),
+            ("Куда приобщён", doc.location or "—"),
         ]
-
-        for label, value in fields:
-            lbl = QLabel(label)
-            lbl.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
-            val = QLabel(value)
-            val.setWordWrap(True)
-            val.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-            val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            info_layout.addRow(lbl, val)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet("background: transparent; border: none;")
-        scroll.setWidget(info_frame)
-        layout.addWidget(scroll, 1)
+        meta_html = "".join(
+            f'<tr><td class="label">{escape(label)}</td><td>{escape(str(value or "—"))}</td></tr>'
+            for label, value in metadata
+        )
+        content = (doc.content or "").strip()
+        summary = (doc.summary or "").strip()
+        if content:
+            body = escape(content).replace("\n", "<br>")
+        else:
+            body = '<span class="empty">Текст документа пока не добавлен.</span>'
+        summary_html = (
+            f'<p class="summary">{escape(summary).replace(chr(10), "<br>")}</p>'
+            if summary else ""
+        )
+        viewer = QTextBrowser(dialog)
+        viewer.setOpenExternalLinks(False)
+        viewer.setStyleSheet(
+            f"QTextBrowser {{ background: {colors['surface']}; color: {colors['text']}; "
+            f"border: 1px solid {colors['line']}; border-radius: {RADIUS['md']}px; "
+            "padding: 20px; font-size: 11pt; }}"
+        )
+        viewer.setHtml(
+            f'<style>body{{color:{colors["text"]};font-family:"Segoe UI",sans-serif;}}'
+            f'table{{width:100%;border-collapse:collapse;margin-bottom:22px;}}'
+            f'td{{padding:5px 12px 5px 0;vertical-align:top;}}'
+            f'.label{{color:{colors["text_muted"]};width:165px;}}'
+            f'h2{{font-size:13pt;margin:18px 0 10px 0;}}'
+            f'.summary{{font-weight:600;line-height:1.5;}}'
+            f'.body{{line-height:1.6;white-space:pre-wrap;}}'
+            f'.empty{{color:{colors["text_muted"]};font-style:italic;}}</style>'
+            f'<table>{meta_html}</table><h2>Содержание документа</h2>'
+            f'{summary_html}<div class="body">{body}</div>'
+        )
+        layout.addWidget(viewer, 1)
 
         button_layout = QHBoxLayout()
         button_layout.addStretch()

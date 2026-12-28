@@ -31,7 +31,6 @@ from models.db_models import (
     DOCUMENT_TYPE_PLAN,
     DOCUMENT_TYPE_MEETING,
     db,
-    DocumentTemplate,
 )
 from ui.styles import get_colors, FONTS, RADIUS
 from ui.calendar_style import PulsarDateEdit, configure_date_edit
@@ -181,8 +180,6 @@ class DocumentFormDialog(QDialog):
         self.doc_type_selector.addItem("План работы с категорией АА", DOCUMENT_TYPE_PLAN)
         self.doc_type_selector.addItem("Встреча", DOCUMENT_TYPE_MEETING)
         self.doc_type_selector.addItem("Иной документ (ручной ввод)", "custom")
-        for template in DocumentTemplate.get_all(self.user):
-            self.doc_type_selector.addItem(f"Шаблон: {template.name}", f"template:{template.id}")
         form_layout.addRow("Тип документа*", self.doc_type_selector)
 
         # Поле для ручного ввода вида документа (скрыто по умолчанию)
@@ -394,10 +391,6 @@ class DocumentFormDialog(QDialog):
         elif self.document.doc_type == DOCUMENT_TYPE_MEETING:
             selector_index = self.doc_type_selector.findData(DOCUMENT_TYPE_MEETING)
             self.doc_type_selector.setCurrentIndex(selector_index)
-        elif isinstance(self.document.doc_type, str) and self.document.doc_type.startswith("template:"):
-            selector_index = self.doc_type_selector.findData(self.document.doc_type)
-            if selector_index >= 0:
-                self.doc_type_selector.setCurrentIndex(selector_index)
         else:
             selector_index = self.doc_type_selector.findData("custom")
             self.doc_type_selector.setCurrentIndex(selector_index)
@@ -439,8 +432,7 @@ class DocumentFormDialog(QDialog):
             )
 
         self.patient = selected_patient
-        is_template = isinstance(selected_type, str) and selected_type.startswith("template:")
-        if selected_patient is None and not is_template:
+        if selected_patient is None:
             QMessageBox.warning(
                 self,
                 "Ошибка",
@@ -455,7 +447,9 @@ class DocumentFormDialog(QDialog):
         self.document.doc_date = self.doc_date_input.date().toPyDate()
         self.document.author_id = self.user.id
         self.document.doc_type = doc_type
-        self.document.template_id = int(selected_type.split(":", 1)[1]) if isinstance(selected_type, str) and selected_type.startswith("template:") else None
+        # У старых документов оставляем исторический ID без обращения к таблице шаблонов.
+        if not self.is_edit:
+            self.document.template_id = None
         self.document.summary = self.summary_input.toPlainText().strip()
         self.document.location = self.location_input.toPlainText().strip()
         self.document.patient_personal_number = (

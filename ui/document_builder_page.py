@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QComboBox,
+    QHBoxLayout,
     QHeaderView,
     QLineEdit,
     QMessageBox,
@@ -22,24 +23,39 @@ from PyQt6.QtWidgets import (
 from models.db_models import User, db
 from ui.styles import get_main_stylesheet
 
+DOCUMENT_TYPES = (
+    ("Справка", "certificate"),
+    ("Отчёт", "report"),
+    ("Форма", "form"),
+)
+DOCUMENT_TYPE_LABELS = {code: label for label, code in DOCUMENT_TYPES}
+
 
 class CreateTemplateDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, template=None):
         super().__init__(parent)
-        self.setWindowTitle("Создать шаблон")
+        self.setWindowTitle("Редактировать шаблон" if template else "Создать шаблон")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
         self.name_input = QLineEdit()
         self.name_input.setPlaceholderText("Например: Справка о работнике")
         form.addRow("Название шаблона", self.name_input)
         self.type_combo = QComboBox()
-        self.type_combo.addItems(["Справка", "Отчёт", "План", "Форма"])
+        for label, code in DOCUMENT_TYPES:
+            self.type_combo.addItem(label, code)
+        if template:
+            self.name_input.setText(template["name"])
+            index = self.type_combo.findData(template["document_type"])
+            if index >= 0:
+                self.type_combo.setCurrentIndex(index)
         form.addRow("Тип документа", self.type_combo)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save
             | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText("Создать")
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText(
+            "Сохранить" if template else "Создать"
+        )
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Отмена")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -49,7 +65,7 @@ class CreateTemplateDialog(QDialog):
         return self.name_input.text().strip()
 
     def document_type(self):
-        return self.type_combo.currentText()
+        return self.type_combo.currentData()
 
 
 class DocumentBuilderPage(QWidget):
@@ -58,20 +74,26 @@ class DocumentBuilderPage(QWidget):
         self.user = user
         self.setStyleSheet(get_main_stylesheet())
         layout = QVBoxLayout(self)
+        toolbar = QHBoxLayout()
 
         create_button = QPushButton("Создать шаблон")
         create_button.setObjectName("primaryBtn")
         create_button.clicked.connect(self._create_template)
-        layout.addWidget(create_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        toolbar.addWidget(create_button)
+        edit_button = QPushButton("Редактировать шаблон")
+        edit_button.clicked.connect(self._edit_template)
+        toolbar.addWidget(edit_button)
+        toolbar.addStretch()
+        layout.addLayout(toolbar)
 
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["№", "Название шаблона", "Тип документа", "Создан"])
+        self.table.setHorizontalHeaderLabels(["№", "Тип документа", "Название шаблона", "Создан"])
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(0, 64)
-        self.table.setColumnWidth(2, 160)
+        self.table.setColumnWidth(1, 160)
         self.table.setColumnWidth(3, 180)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -95,8 +117,9 @@ class DocumentBuilderPage(QWidget):
             number = QTableWidgetItem(str(data["id"]))
             number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(row, 0, number)
-            self.table.setItem(row, 1, QTableWidgetItem(data["name"]))
-            self.table.setItem(row, 2, QTableWidgetItem(data["document_type"] or "Справка"))
+            kind = data["document_type"] or "certificate"
+            self.table.setItem(row, 1, QTableWidgetItem(DOCUMENT_TYPE_LABELS.get(kind, kind)))
+            self.table.setItem(row, 2, QTableWidgetItem(data["name"]))
             self.table.setItem(row, 3, QTableWidgetItem(str(data["created_at"] or "")))
 
     def _create_template(self):
@@ -115,6 +138,37 @@ class DocumentBuilderPage(QWidget):
              is_active, created_at, updated_at)
             VALUES (?, ?, ?, 'AA', ?, '[]', '{}', 1, 1, ?, ?)""",
             (str(uuid.uuid4()), name, document_type, self.user.id, now, now),
+        )
+        db.commit()
+        self._load_templates()
+
+    def _edit_template(self):
+        row = self.table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Редактировать шаблон", "Выберите шаблон в таблице.")
+            return
+        template_id = int(self.table.item(row, 0).text())
+        template = db.fetchone(
+            "SELECT id, name, document_type FROM document_builder_templates "
+            "WHERE id = ? AND owner_id = ? AND is_active = 1",
+            (template_id, self.user.id),
+        )
+        if not template:
+            QMessageBox.warning(self, "Редактировать шаблон", "Шаблон не найден.")
+            self._load_templates()
+            return
+        dialog = CreateTemplateDialog(self, template)
+        if not dialog.exec():
+            return
+        name = dialog.name()
+        if not name:
+            QMessageBox.warning(self, "Редактировать шаблон", "Введите название шаблона.")
+            return
+        db.execute(
+            "UPDATE document_builder_templates "
+            "SET name = ?, document_type = ?, updated_at = ?, version = version + 1 "
+            "WHERE id = ? AND owner_id = ? AND is_active = 1",
+            (name, dialog.document_type(), datetime.now().isoformat(), template_id, self.user.id),
         )
         db.commit()
         self._load_templates()

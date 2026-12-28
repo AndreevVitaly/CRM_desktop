@@ -4416,7 +4416,7 @@ def init_db(db_path: str = "medcrm.db", password: str = ""):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             uuid TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
-            document_type TEXT NOT NULL DEFAULT 'Справка',
+            document_type TEXT NOT NULL DEFAULT 'certificate',
             category TEXT NOT NULL DEFAULT 'AA',
             owner_id INTEGER NOT NULL,
             fields_json TEXT NOT NULL DEFAULT '[]',
@@ -4437,7 +4437,13 @@ def init_db(db_path: str = "medcrm.db", password: str = ""):
     if "document_type" not in columns:
         db.execute(
             "ALTER TABLE document_builder_templates "
-            "ADD COLUMN document_type TEXT NOT NULL DEFAULT 'Справка'"
+            "ADD COLUMN document_type TEXT NOT NULL DEFAULT 'certificate'"
+        )
+    # Старые шаблоны сохраняют смысл типа после перехода на постоянные коды.
+    for label, code in (("Справка", "certificate"), ("Отчёт", "report"), ("Форма", "form")):
+        db.execute(
+            "UPDATE document_builder_templates SET document_type = ? WHERE document_type = ?",
+            (code, label),
         )
     db.commit()
     sync_patient_denormalized_fields()
