@@ -4417,6 +4417,7 @@ def init_db(db_path: str = "medcrm.db", password: str = ""):
             uuid TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
             document_type TEXT NOT NULL DEFAULT 'certificate',
+            subject_type TEXT NOT NULL DEFAULT '',
             category TEXT NOT NULL DEFAULT 'AA',
             owner_id INTEGER NOT NULL,
             fields_json TEXT NOT NULL DEFAULT '[]',
@@ -4438,6 +4439,11 @@ def init_db(db_path: str = "medcrm.db", password: str = ""):
         db.execute(
             "ALTER TABLE document_builder_templates "
             "ADD COLUMN document_type TEXT NOT NULL DEFAULT 'certificate'"
+        )
+    if "subject_type" not in columns:
+        db.execute(
+            "ALTER TABLE document_builder_templates "
+            "ADD COLUMN subject_type TEXT NOT NULL DEFAULT ''"
         )
     # Старые шаблоны сохраняют смысл типа после перехода на постоянные коды.
     for label, code in (("Справка", "certificate"), ("Отчёт", "report"), ("Форма", "form")):

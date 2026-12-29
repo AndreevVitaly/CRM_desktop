@@ -1020,6 +1020,7 @@ class MainWindow(QMainWindow):
             self.nav_menu.setStyleSheet(self._get_navigation_menu_style())
         current_page_id = getattr(self, "current_page_id", "dashboard")
 
+        from ui.persistent_table import QTableWidget as PersistentTable
         for index in range(self.stacked_widget.count()):
             page = self.stacked_widget.widget(index)
             update_theme = getattr(page, "update_theme", None)
@@ -1028,6 +1029,8 @@ class MainWindow(QMainWindow):
                 update_theme()
             elif callable(update_styles):
                 update_styles()
+            for table in page.findChildren(PersistentTable):
+                table._style_column_header()
 
         self._set_active_navigation(current_page_id)
         self.update()
@@ -1110,6 +1113,7 @@ class MainWindow(QMainWindow):
         if app is None:
             return
 
+        from ui.persistent_table import QTableWidget as PersistentTable
         for widget in app.topLevelWidgets():
             if widget is self or not widget.isVisible():
                 continue
@@ -1117,6 +1121,8 @@ class MainWindow(QMainWindow):
             update_theme = getattr(widget, "update_theme", None)
             if callable(update_theme):
                 update_theme()
+            for table in widget.findChildren(PersistentTable):
+                table._style_column_header()
 
     def _logout(self):
         """Выход из системы"""

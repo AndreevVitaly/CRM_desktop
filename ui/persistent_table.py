@@ -1,6 +1,6 @@
 """Tables whose column order is remembered between application launches."""
 
-from PyQt6.QtCore import QSettings
+from PyQt6.QtCore import QEvent, QSettings
 from PyQt6.QtWidgets import QHeaderView, QTableWidget as _QTableWidget
 from ui.styles import get_colors
 
@@ -16,7 +16,7 @@ class QTableWidget(_QTableWidget):
 
     def _style_column_header(self):
         colors = get_colors()
-        self.horizontalHeader().setStyleSheet(
+        style = (
             "QHeaderView::section {"
             f"background-color: {colors['table_header_bg']};"
             f"color: {colors['text_muted']};"
@@ -24,6 +24,13 @@ class QTableWidget(_QTableWidget):
             f"border-bottom: 1px solid {colors['line']};"
             "padding: 6px 8px; }"
         )
+        if self.horizontalHeader().styleSheet() != style:
+            self.horizontalHeader().setStyleSheet(style)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange and getattr(self, "_column_order_ready", False):
+            self._style_column_header()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -41,8 +48,13 @@ class QTableWidget(_QTableWidget):
         header.setMinimumSectionSize(96)
         for section in range(self.columnCount()):
             mode = header.sectionResizeMode(section)
-            if mode in (QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents):
-                width = max(header.sectionSizeHint(section), 120)
+            if mode in (
+                QHeaderView.ResizeMode.Fixed,
+                QHeaderView.ResizeMode.Stretch,
+                QHeaderView.ResizeMode.ResizeToContents,
+            ):
+                minimum_width = 96 if mode == QHeaderView.ResizeMode.Fixed else 120
+                width = max(header.sectionSize(section), header.sectionSizeHint(section), minimum_width)
                 if mode == QHeaderView.ResizeMode.Stretch:
                     width = min(max(width, 240), 360)
                 header.setSectionResizeMode(section, QHeaderView.ResizeMode.Interactive)

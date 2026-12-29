@@ -29,6 +29,8 @@ DOCUMENT_TYPES = (
     ("Форма", "form"),
 )
 DOCUMENT_TYPE_LABELS = {code: label for label, code in DOCUMENT_TYPES}
+SUBJECT_TYPES = (("По работнику", "worker"), ("По категории АА", "patient"))
+SUBJECT_TYPE_LABELS = {code: label for label, code in SUBJECT_TYPES}
 
 
 class CreateTemplateDialog(QDialog):
@@ -49,6 +51,14 @@ class CreateTemplateDialog(QDialog):
             if index >= 0:
                 self.type_combo.setCurrentIndex(index)
         form.addRow("Тип документа", self.type_combo)
+        self.subject_combo = QComboBox()
+        form.addRow("Вид справки", self.subject_combo)
+        self.type_combo.currentIndexChanged.connect(self._update_subjects)
+        self._update_subjects()
+        if template:
+            index = self.subject_combo.findData(template["subject_type"])
+            if index >= 0:
+                self.subject_combo.setCurrentIndex(index)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save
             | QDialogButtonBox.StandardButton.Cancel
@@ -66,6 +76,25 @@ class CreateTemplateDialog(QDialog):
 
     def document_type(self):
         return self.type_combo.currentData()
+
+    def subject_type(self):
+        return self.subject_combo.currentData() or ""
+
+    def _update_subjects(self):
+        self.subject_combo.clear()
+        if self.document_type() == "certificate":
+            self.subject_combo.addItem("Выберите вид справки", "")
+            for label, code in SUBJECT_TYPES:
+                self.subject_combo.addItem(label, code)
+            self.subject_combo.setEnabled(True)
+        else:
+            self.subject_combo.setEnabled(False)
+
+    def accept(self):
+        if self.document_type() == "certificate" and not self.subject_type():
+            QMessageBox.warning(self, "Вид справки", "Выберите: по работнику или по категории АА.")
+            return
+        super().accept()
 
 
 class DocumentBuilderPage(QWidget):
@@ -86,15 +115,16 @@ class DocumentBuilderPage(QWidget):
         toolbar.addStretch()
         layout.addLayout(toolbar)
 
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["№", "Тип документа", "Название шаблона", "Создан"])
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["№", "Тип документа", "Вид справки", "Название шаблона", "Создан"])
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(0, 64)
         self.table.setColumnWidth(1, 160)
-        self.table.setColumnWidth(3, 180)
+        self.table.setColumnWidth(2, 170)
+        self.table.setColumnWidth(4, 180)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -103,10 +133,11 @@ class DocumentBuilderPage(QWidget):
 
     def update_theme(self):
         self.setStyleSheet(get_main_stylesheet())
+        self.table._style_column_header()
 
     def _load_templates(self):
         rows = db.fetchall(
-            "SELECT id, name, document_type, created_at FROM document_builder_templates "
+            "SELECT id, name, document_type, subject_type, created_at FROM document_builder_templates "
             "WHERE owner_id = ? AND is_active = 1 ORDER BY name COLLATE NOCASE",
             (self.user.id,),
         )
@@ -119,8 +150,9 @@ class DocumentBuilderPage(QWidget):
             self.table.setItem(row, 0, number)
             kind = data["document_type"] or "certificate"
             self.table.setItem(row, 1, QTableWidgetItem(DOCUMENT_TYPE_LABELS.get(kind, kind)))
-            self.table.setItem(row, 2, QTableWidgetItem(data["name"]))
-            self.table.setItem(row, 3, QTableWidgetItem(str(data["created_at"] or "")))
+            self.table.setItem(row, 2, QTableWidgetItem(SUBJECT_TYPE_LABELS.get(data["subject_type"] or "", "—")))
+            self.table.setItem(row, 3, QTableWidgetItem(data["name"]))
+            self.table.setItem(row, 4, QTableWidgetItem(str(data["created_at"] or "")))
 
     def _create_template(self):
         dialog = CreateTemplateDialog(self)
@@ -134,10 +166,10 @@ class DocumentBuilderPage(QWidget):
         now = datetime.now().isoformat()
         db.execute(
             """INSERT INTO document_builder_templates
-            (uuid, name, document_type, category, owner_id, fields_json, layout_json, version,
+            (uuid, name, document_type, subject_type, category, owner_id, fields_json, layout_json, version,
              is_active, created_at, updated_at)
-            VALUES (?, ?, ?, 'AA', ?, '[]', '{}', 1, 1, ?, ?)""",
-            (str(uuid.uuid4()), name, document_type, self.user.id, now, now),
+            VALUES (?, ?, ?, ?, 'AA', ?, '[]', '{}', 1, 1, ?, ?)""",
+            (str(uuid.uuid4()), name, document_type, dialog.subject_type(), self.user.id, now, now),
         )
         db.commit()
         self._load_templates()
@@ -149,7 +181,7 @@ class DocumentBuilderPage(QWidget):
             return
         template_id = int(self.table.item(row, 0).text())
         template = db.fetchone(
-            "SELECT id, name, document_type FROM document_builder_templates "
+            "SELECT id, name, document_type, subject_type FROM document_builder_templates "
             "WHERE id = ? AND owner_id = ? AND is_active = 1",
             (template_id, self.user.id),
         )
@@ -166,9 +198,9 @@ class DocumentBuilderPage(QWidget):
             return
         db.execute(
             "UPDATE document_builder_templates "
-            "SET name = ?, document_type = ?, updated_at = ?, version = version + 1 "
+            "SET name = ?, document_type = ?, subject_type = ?, updated_at = ?, version = version + 1 "
             "WHERE id = ? AND owner_id = ? AND is_active = 1",
-            (name, dialog.document_type(), datetime.now().isoformat(), template_id, self.user.id),
+            (name, dialog.document_type(), dialog.subject_type(), datetime.now().isoformat(), template_id, self.user.id),
         )
         db.commit()
         self._load_templates()
