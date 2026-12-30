@@ -720,8 +720,6 @@ class DocumentsPage(QWidget):
         value = getattr(source, attribute, "") if source else ""
         if entity == "patient" and attribute == "department" and source:
             value = getattr(source, "department_display", value)
-        if entity == "patient" and attribute == "gender":
-            value = {"M": "Мужской", "F": "Женский"}.get(value, value)
         if entity == "patient" and attribute == "patient_type":
             value = {
                 "adult": "Категория А",

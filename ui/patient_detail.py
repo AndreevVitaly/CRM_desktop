@@ -518,8 +518,7 @@ class PatientDetailDialog(QDialog):
         name_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         info_layout.addWidget(name_label)
 
-        details = f"{self.patient.age} лет • {'Мужской' if self.patient.gender == 'M' else 'Женский'}"
-        details += f" • {self.patient.department_display}"
+        details = self.patient.department_display
         if self.patient.doctor:
             details += f" • Работник: {self.patient.doctor.full_name}"
 
@@ -606,10 +605,6 @@ class PatientDetailDialog(QDialog):
             ),
             ("Позывной:", self.patient.callsign or "—"),
             ("Личный номер:", self.patient.personal_number or "—"),
-            (
-                "Пол:",
-                {"M": "Мужской", "F": "Женский"}.get(self.patient.gender, "—"),
-            ),
             ("Отделение:", self.patient.department_display or "—"),
             (
                 "Работник:",

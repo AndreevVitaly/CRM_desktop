@@ -43,7 +43,7 @@ class QTableWidget(_QTableWidget):
             return
         header = self.horizontalHeader()
         header.setSectionsMovable(True)
-        # ResizeToContents keeps narrow headers (for example "Пол") at the
+        # ResizeToContents keeps narrow headers (for example "№") at the
         # edge of a resize handle. Make every section wide enough to grab.
         header.setMinimumSectionSize(96)
         for section in range(self.columnCount()):

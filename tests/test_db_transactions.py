@@ -1,7 +1,6 @@
 import sqlite3
 import unittest
 import uuid
-from datetime import date
 from pathlib import Path
 
 from models import db_models as models
@@ -25,7 +24,6 @@ class EncounterTransactionTests(unittest.TestCase):
         self.user = models.User.get_by_username("admin")
         self.patient = models.Patient(
             callsign="ТЕСТ-ТРАНЗАКЦИЯ",
-            birth_date=date(1980, 1, 2),
             doctor_id=self.user.id,
         )
         self.patient.save()

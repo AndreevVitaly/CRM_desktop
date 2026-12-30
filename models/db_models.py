@@ -30,11 +30,6 @@ PATIENT_TYPE_CHOICES = [
     ("undefined", "Категория К"),
 ]
 
-GENDER_CHOICES = [
-    ("M", "Мужской"),
-    ("F", "Женский"),
-]
-
 FACILITY_TYPES = [
     ("hospital", "Больница"),
     ("sanatorium", "Санаторий"),
@@ -169,8 +164,6 @@ class Database:
             "first_name",
             "last_name",
             "middle_name",
-            "birth_date",
-            "gender",
             "patient_type",
             "department",
             "doctor_id",
@@ -203,8 +196,6 @@ class Database:
                     uuid TEXT,
                     callsign TEXT NOT NULL,
                     personal_number TEXT,
-                    birth_date DATE NOT NULL,
-                    gender TEXT(1),
                     patient_type TEXT DEFAULT 'adult',
                     department TEXT,
                     doctor_id INTEGER,
@@ -229,7 +220,7 @@ class Database:
             cursor.execute(
                 """
                 INSERT INTO patients_new
-                (id, callsign, personal_number, birth_date, gender, patient_type,
+                (id, callsign, personal_number, patient_type,
                  department, doctor_id, facility_id, phone, document_id,
                  insurance_number, employer, address, emergency_contact, is_active,
                  created_at, updated_at)
@@ -244,7 +235,7 @@ class Database:
                         'Категория АА'
                     ),
                     NULL,
-                    birth_date, gender, patient_type, department, doctor_id,
+                    patient_type, department, doctor_id,
                     facility_id, phone, document_id, insurance_number,
                     employer, address, emergency_contact, is_active, created_at,
                     created_at
@@ -700,8 +691,6 @@ class Database:
                 uuid TEXT,
                 callsign TEXT NOT NULL,
                 personal_number TEXT,
-                birth_date DATE NOT NULL,
-                gender TEXT(1),
                 patient_type TEXT DEFAULT 'adult',
                 department TEXT,
                 doctor_id INTEGER,
@@ -1157,6 +1146,10 @@ class Database:
 
         # Миграция категорий АА: замена first_name/last_name/middle_name на callsign.
         self._migrate_legacy_patients(cursor)
+        if "birth_date" in self._table_columns(cursor, "patients"):
+            cursor.execute("ALTER TABLE patients DROP COLUMN birth_date")
+        if "gender" in self._table_columns(cursor, "patients"):
+            cursor.execute("ALTER TABLE patients DROP COLUMN gender")
 
         # Миграция: добавление новых полей для документов категории АА
         new_columns = [
@@ -1492,20 +1485,6 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def calculate_age(birth_date: date) -> int:
-    """Расчёт возраста в полных годах"""
-    today = date.today()
-    age = today.year - birth_date.year
-    if (today.month, today.day) < (birth_date.month, birth_date.day):
-        age -= 1
-    return age
-
-
-def is_child(birth_date: date) -> bool:
-    """Проверка, является ли категория АА несовершеннолетней"""
-    return calculate_age(birth_date) < 18
-
-
 # ============================================================================
 # МОДЕЛИ
 # ============================================================================
@@ -1747,8 +1726,6 @@ class Patient:
     uuid: str = ""
     callsign: str = ""
     personal_number: str = ""
-    birth_date: date = None
-    gender: str = "M"
     patient_type: str = "adult"
     department: str = "therapy"
     doctor_id: Optional[int] = None
@@ -1775,8 +1752,6 @@ class Patient:
     updated_at: Optional[datetime] = None
 
     def __post_init__(self):
-        if self.birth_date is None:
-            self.birth_date = date.today()
         if not self.uuid:
             self.uuid = str(uuid_lib.uuid4())
         if self.created_at is None:
@@ -1788,14 +1763,6 @@ class Patient:
     def full_name(self) -> str:
         """Возвращает позывной как основное имя"""
         return self.callsign
-
-    @property
-    def age(self) -> int:
-        return calculate_age(self.birth_date)
-
-    @property
-    def is_child(self) -> bool:
-        return is_child(self.birth_date)
 
     @property
     def department_display(self) -> str:
@@ -1829,22 +1796,20 @@ class Patient:
         cursor = db.execute(
             """
             INSERT OR REPLACE INTO patients
-            (id, uuid, callsign, personal_number, birth_date, gender, patient_type,
+            (id, uuid, callsign, personal_number, patient_type,
              department, doctor_id, facility_id, phone, document_id, insurance_number,
              employer, address, emergency_contact,
              study_case_number, study_sheet_numbers,
              admission_report_number, admission_report_date, admission_sanction_date,
              arrival_report_number, arrival_report_date, arrival_sanction_date,
              is_active, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 self.id,
                 self.uuid,
                 self.callsign,
                 self.personal_number,
-                self.birth_date.isoformat(),
-                self.gender,
                 self.patient_type,
                 self.department,
                 self.doctor_id,
@@ -1897,7 +1862,6 @@ class Patient:
 
         # Конвертация всех полей дат
         date_fields = [
-            "birth_date",
             "admission_report_date",
             "admission_sanction_date",
             "arrival_report_date",
@@ -4434,6 +4398,27 @@ def init_db(db_path: str = "medcrm.db", password: str = ""):
         "CREATE INDEX IF NOT EXISTS idx_document_builder_templates_owner "
         "ON document_builder_templates(owner_id, is_active)"
     )
+    db.execute(
+        """CREATE TABLE IF NOT EXISTS document_builder_fields (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            template_id INTEGER NOT NULL,
+            source_entity TEXT NOT NULL,
+            source_key TEXT NOT NULL,
+            label TEXT NOT NULL,
+            order_num INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (template_id) REFERENCES document_builder_templates(id) ON DELETE CASCADE,
+            UNIQUE (template_id, source_key)
+        )"""
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_document_builder_fields_template "
+        "ON document_builder_fields(template_id, order_num)"
+    )
+    db.execute(
+        "DELETE FROM document_builder_fields "
+        "WHERE source_entity = 'patient' AND source_key IN ('birth_date', 'gender')"
+    )
     columns = {row[1] for row in db.fetchall("PRAGMA table_info(document_builder_templates)")}
     if "document_type" not in columns:
         db.execute(
@@ -4554,8 +4539,6 @@ def create_test_data():
             "Иван",
             "Иванов",
             "Иванович",
-            "1980-05-15",
-            "M",
             "adult",
             "cardiology",
             3,
@@ -4566,8 +4549,6 @@ def create_test_data():
             "Петр",
             "Петров",
             "Петрович",
-            "1975-08-20",
-            "M",
             "adult",
             "cardiology",
             3,
@@ -4578,8 +4559,6 @@ def create_test_data():
             "Анна",
             "Сидорова",
             "Анновна",
-            "1990-03-10",
-            "F",
             "adult",
             "therapy",
             4,
@@ -4590,8 +4569,6 @@ def create_test_data():
             "Мария",
             "Смирнова",
             "",
-            "2015-12-01",
-            "F",
             "child",
             "cardiology",
             3,
@@ -4602,8 +4579,6 @@ def create_test_data():
             "Алексей",
             "Кузнецов",
             "Алексеевич",
-            "1960-01-25",
-            "M",
             "adult",
             "neurology",
             None,
@@ -4614,8 +4589,6 @@ def create_test_data():
             "Ольга",
             "Попова",
             "Сергеевна",
-            "1985-07-30",
-            "F",
             "adult",
             "psychiatry",
             None,
@@ -4629,12 +4602,10 @@ def create_test_data():
         for doctor in User.get_by_role(User.ROLE_DOCTOR)
         if doctor.department
     }
-    for fn, ln, mn, bd, gender, ptype, dept, doc_id, fac_id, phone in patients_data:
+    for fn, ln, mn, ptype, dept, doc_id, fac_id, phone in patients_data:
         callsign = " ".join(part for part in (ln, fn, mn) if part).strip()
         patient = Patient(
             callsign=callsign,
-            birth_date=datetime.strptime(bd, "%Y-%m-%d").date(),
-            gender=gender,
             patient_type=ptype,
             department=dept,
             # Тестовые данные не должны зависеть от последовательности ID

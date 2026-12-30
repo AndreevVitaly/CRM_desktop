@@ -320,12 +320,11 @@ class PatientsPage(QWidget):
         colors = get_colors()
 
         table = QTableWidget()
-        table.setColumnCount(6)
+        table.setColumnCount(5)
         table.setHorizontalHeaderLabels(
             [
                 "Позывной",
                 "Личный номер",
-                "Пол",
                 "Тип",
                 "Отделение",
                 "Работник",
@@ -338,7 +337,6 @@ class PatientsPage(QWidget):
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
 
         table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
@@ -347,7 +345,7 @@ class PatientsPage(QWidget):
         table.verticalHeader().setVisible(False)
         table.setShowGrid(True)
         table.setItemDelegateForColumn(0, CategoryUnderlineDelegate(table))
-        table.setItemDelegateForColumn(4, CategoryUnderlineDelegate(table))
+        table.setItemDelegateForColumn(3, CategoryUnderlineDelegate(table))
 
         # Контекстное меню
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -416,12 +414,6 @@ class PatientsPage(QWidget):
             # Личный номер
             self.table.setItem(row, 1, QTableWidgetItem(patient.personal_number or "—"))
 
-            # Пол
-            gender_dict = {"M": "М", "F": "Ж"}
-            self.table.setItem(
-                row, 2, QTableWidgetItem(gender_dict.get(patient.gender, ""))
-            )
-
             # Тип
             type_dict = {
                 "adult": "Категория А",
@@ -432,14 +424,14 @@ class PatientsPage(QWidget):
                 type_dict.get(patient.patient_type, "")
             )
             mark_category_item(category_item, patient.patient_type)
-            self.table.setItem(row, 3, category_item)
+            self.table.setItem(row, 2, category_item)
 
             # Отделение
-            self.table.setItem(row, 4, QTableWidgetItem(patient.department_display))
+            self.table.setItem(row, 3, QTableWidgetItem(patient.department_display))
 
             # Работник
             doctor_name = patient.doctor.full_name if patient.doctor else "—"
-            self.table.setItem(row, 5, QTableWidgetItem(doctor_name))
+            self.table.setItem(row, 4, QTableWidgetItem(doctor_name))
 
     def _on_search_changed(self, text: str):
         """Изменение поиска"""
@@ -742,7 +734,6 @@ class PatientsPage(QWidget):
 
 Выдана {patient.full_name}
 
-Пол: {"Мужской" if patient.gender == "M" else "Женский"}
 Отделение: {patient.department_display}
 {f"Работник: {patient.doctor.full_name}" if patient.doctor else ""}
 {f"Место размещения: {patient.facility.name}" if patient.facility else ""}

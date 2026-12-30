@@ -27,8 +27,8 @@ class ForeignKeyIntegrityTests(unittest.TestCase):
         ).lastrowid
         patient_id = connection.execute(
             """
-            INSERT INTO patients (callsign, birth_date, doctor_id)
-            VALUES ('TEST', '2000-01-01', ?)
+            INSERT INTO patients (callsign, doctor_id)
+            VALUES ('TEST', ?)
             """,
             (user_id,),
         ).lastrowid
@@ -47,7 +47,7 @@ class ForeignKeyIntegrityTests(unittest.TestCase):
         connection = self.database.connect()
         connection.execute("PRAGMA foreign_keys = OFF")
         connection.execute(
-            "INSERT INTO patients (callsign, birth_date, doctor_id) VALUES ('ZERO', '2000-01-01', 0)"
+            "INSERT INTO patients (callsign, doctor_id) VALUES ('ZERO', 0)"
         )
         connection.commit()
 

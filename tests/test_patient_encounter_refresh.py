@@ -1,6 +1,5 @@
 import unittest
 import uuid
-from datetime import date
 from pathlib import Path
 from types import MethodType, SimpleNamespace
 from unittest.mock import Mock, patch
@@ -26,7 +25,7 @@ class PatientEncounterRefreshTests(unittest.TestCase):
             models.db._connection = None
         models.init_db(str(self.path), '')
         self.user = models.User.get_by_username('admin')
-        self.patient = models.Patient(callsign='TEST', birth_date=date(1980, 1, 1),
+        self.patient = models.Patient(callsign='TEST',
                                       doctor_id=self.user.id)
         self.patient.save()
         self.card = SimpleNamespace(

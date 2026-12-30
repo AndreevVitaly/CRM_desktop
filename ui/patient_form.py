@@ -25,7 +25,6 @@ from models.db_models import (
     Patient,
     Facility,
     get_department_choices,
-    GENDER_CHOICES,
     PATIENT_TYPE_CHOICES,
 )
 from ui.styles import get_colors, FONTS, RADIUS
@@ -144,13 +143,6 @@ class PatientFormDialog(QDialog):
             Qt.InputMethodHint.ImhDigitsOnly | Qt.InputMethodHint.ImhPreferNumbers
         )
         layout.addRow("Личный номер*", self.personal_number_input)
-
-        # Пол
-        self.gender_combo = QComboBox()
-        self.gender_combo.setFrame(False)
-        for value, label in GENDER_CHOICES:
-            self.gender_combo.addItem(label, value)
-        layout.addRow("Пол*", self.gender_combo)
 
         # Тип категории АА
         self.type_combo = QComboBox()
@@ -384,9 +376,6 @@ class PatientFormDialog(QDialog):
         # Личные данные
         self.callsign_input.setText(self.patient.callsign or "")
         self.personal_number_input.setText(self.patient.personal_number or "")
-        self.gender_combo.setCurrentText(
-            "Мужской" if self.patient.gender == "M" else "Женский"
-        )
         type_display = {
             "adult": "Категория А",
             "child": "Категория Д",
@@ -494,7 +483,6 @@ class PatientFormDialog(QDialog):
 
         self.patient.callsign = self.callsign_input.text().strip()
         self.patient.personal_number = self.personal_number_input.text().strip()
-        self.patient.gender = self.gender_combo.currentData()
         self.patient.patient_type = self.type_combo.currentData()
         self.patient.department = self.dept_combo.currentData()
 

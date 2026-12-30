@@ -76,8 +76,6 @@ SOURCE_FIELDS = [
     ("\u041f\u0443\u043d\u043a\u0442 \u043f\u043b\u0430\u043d\u0430 \u2192 \u041f\u043e\u0440\u044f\u0434\u043e\u043a", "plan_item.order_num"),
     ("\u041f\u0443\u043d\u043a\u0442 \u043f\u043b\u0430\u043d\u0430 \u2192 \u0412\u044b\u043f\u043e\u043b\u043d\u0435\u043d", "plan_item.is_completed"),
 
-    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u0414\u0430\u0442\u0430 \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f", "patient.birth_date"),
-    ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u041f\u043e\u043b", "patient.gender"),
     ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u0422\u0435\u043b\u0435\u0444\u043e\u043d", "patient.phone"),
     ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u041f\u043e\u043b\u0438\u0441 \u041e\u041c\u0421", "patient.insurance_number"),
     ("\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f \u0410\u0410 \u2192 \u041c\u0435\u0441\u0442\u043e \u0440\u0430\u0431\u043e\u0442\u044b", "patient.employer"),
@@ -1074,8 +1072,6 @@ def _template_value(key, sources, field_id=None):
     value = getattr(source, attribute, "") if source else ""
     if entity == "patient" and attribute == "department" and source:
         value = getattr(source, "department_display", value)
-    if entity == "patient" and attribute == "gender":
-        value = {"M": "Мужской", "F": "Женский"}.get(value, value)
     if entity == "patient" and attribute == "patient_type":
         value = {"adult": "Категория А", "child": "Категория Д", "undefined": "Категория К"}.get(value, value)
     if entity == "plan_item" and attribute == "is_completed" and source:

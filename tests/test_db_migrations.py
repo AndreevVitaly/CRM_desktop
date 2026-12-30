@@ -103,13 +103,14 @@ class DatabaseMigrationTests(unittest.TestCase):
 
         self.assertNotIn("first_name", columns)
         self.assertNotIn("email", columns)
+        self.assertNotIn("birth_date", columns)
+        self.assertNotIn("gender", columns)
         self.assertTrue({"uuid", "callsign", "personal_number", "updated_at"} <= columns)
         row = migrated.execute(
-            "SELECT callsign, birth_date, updated_at FROM patients"
+            "SELECT callsign, updated_at FROM patients"
         ).fetchone()
         self.assertEqual(row[0], "Иванов Иван Иванович")
-        self.assertEqual(row[1], "1980-01-02")
-        self.assertTrue(row[2])
+        self.assertTrue(row[1])
         self.assertEqual(
             migrated.execute(
                 "SELECT COUNT(*) FROM sqlite_master WHERE name='patients_new'"
@@ -122,7 +123,7 @@ class DatabaseMigrationTests(unittest.TestCase):
             migrated.execute("SELECT COUNT(*) FROM patients").fetchone()[0], 1
         )
 
-    def test_failed_migration_rolls_back_and_preserves_source(self):
+    def test_migrates_legacy_patients_with_null_birth_date(self):
         connection = self._create_legacy_table(birth_date_not_null=False)
         connection.execute(
             """
@@ -134,28 +135,45 @@ class DatabaseMigrationTests(unittest.TestCase):
         connection.close()
 
         database = Database(str(self.db_path), "")
-        with self.assertRaisesRegex(RuntimeError, "Исходная таблица сохранена"):
-            database.connect()
-        self.assertIsNone(database._connection)
-
-        preserved = sqlite3.connect(self.db_path)
+        migrated = database.connect()
         try:
             columns = {
                 row[1]
-                for row in preserved.execute("PRAGMA table_info(patients)").fetchall()
+                for row in migrated.execute("PRAGMA table_info(patients)").fetchall()
             }
-            self.assertIn("first_name", columns)
+            self.assertNotIn("birth_date", columns)
             self.assertEqual(
-                preserved.execute("SELECT COUNT(*) FROM patients").fetchone()[0], 1
+                migrated.execute("SELECT COUNT(*) FROM patients").fetchone()[0], 1
             )
             self.assertEqual(
-                preserved.execute(
+                migrated.execute(
                     "SELECT COUNT(*) FROM sqlite_master WHERE name='patients_new'"
                 ).fetchone()[0],
                 0,
             )
         finally:
-            preserved.close()
+            migrated.close()
+            database._connection = None
+
+    def test_removes_birth_date_from_existing_patient_table(self):
+        database = Database(str(self.db_path), "")
+        connection = database.connect()
+        connection.execute("ALTER TABLE patients ADD COLUMN birth_date DATE")
+        connection.execute("ALTER TABLE patients ADD COLUMN gender TEXT")
+        connection.execute(
+            "INSERT INTO patients (callsign, birth_date, gender) VALUES ('TEST', '1980-01-02', 'M')"
+        )
+        connection.commit()
+        connection.close()
+        database._connection = None
+
+        migrated = database.connect()
+        columns = {row[1] for row in migrated.execute("PRAGMA table_info(patients)")}
+        self.assertNotIn("birth_date", columns)
+        self.assertNotIn("gender", columns)
+        self.assertEqual(
+            migrated.execute("SELECT callsign FROM patients").fetchone()[0], "TEST"
+        )
 
     def test_adds_all_columns_required_to_save_legacy_encounter(self):
         connection = sqlite3.connect(self.db_path)
@@ -224,8 +242,8 @@ class DatabaseMigrationTests(unittest.TestCase):
                     "VALUES ('test', 'saved-hash', 'DOCTOR', 'old@example.com')"
                 ).lastrowid
                 patient_id = connection.execute(
-                    "INSERT INTO patients (callsign, birth_date, doctor_id, phone, email) "
-                    "VALUES ('TEST', '1980-01-01', ?, '12345', 'patient@example.com')",
+                    "INSERT INTO patients (callsign, doctor_id, phone, email) "
+                    "VALUES ('TEST', ?, '12345', 'patient@example.com')",
                     (user_id,),
                 ).lastrowid
                 connection.commit()
