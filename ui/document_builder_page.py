@@ -81,14 +81,18 @@ def _template_dialog_style() -> str:
             border: 1px solid {colors['line']};
             border-radius: 8px;
             text-align: left;
-            padding: 7px 12px;
-            min-height: 34px;
+            padding: 0 34px 0 12px;
+            font-weight: 500;
         }}
-        QPushButton#categorySelector:hover,
+        QPushButton#categorySelector:hover {{
+            border: 1px solid {colors['accent']};
+            background: {colors['surface_muted']};
+        }}
         QPushButton#categorySelector:focus {{
             border: 1px solid {colors['accent']};
-            background: {colors['accent_light']};
+            background: {colors['surface']};
         }}
+        QLabel#categoryArrow {{ color: {colors['text_muted']}; }}
         QMenu#categoryMenu {{
             background: {colors['surface']};
             color: {colors['text']};
@@ -112,9 +116,19 @@ class AaSelectionButton(QPushButton):
     """Выбор одной, нескольких или всех доступных категорий АА."""
 
     def __init__(self, user: User, parent=None):
-        super().__init__("Все категории АА  ▾", parent)
+        super().__init__("Все категории АА", parent)
         self.setObjectName("categorySelector")
-        self.setMinimumWidth(280)
+        self.setFixedHeight(38)
+        self.setMinimumWidth(260)
+        self.setMaximumWidth(300)
+        self.setToolTip("Выбраны все доступные категории АА")
+        arrow = QLabel("▾", self)
+        arrow.setObjectName("categoryArrow")
+        arrow.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        arrow_layout = QHBoxLayout(self)
+        arrow_layout.setContentsMargins(0, 0, 12, 0)
+        arrow_layout.addStretch()
+        arrow_layout.addWidget(arrow)
         self.user = user
         self._selected_ids: set[int] = set()
         self._all_selected = True
@@ -131,7 +145,7 @@ class AaSelectionButton(QPushButton):
     def _select_all(self):
         self._all_selected = True
         self._selected_ids.clear()
-        self.setText("Все категории АА  ▾")
+        self.setText("Все категории АА")
         self.setToolTip("Выбраны все доступные категории АА")
 
     def _toggle_patient(self, patient_id: int, callsign: str):
@@ -145,10 +159,10 @@ class AaSelectionButton(QPushButton):
         if not self._selected_ids:
             self._select_all()
         elif len(self._selected_ids) == 1:
-            self.setText(f"{callsign}  ▾")
+            self.setText(callsign)
             self.setToolTip(callsign)
         else:
-            self.setText(f"Выбрано категорий АА: {len(self._selected_ids)}  ▾")
+            self.setText(f"Выбрано категорий АА: {len(self._selected_ids)}")
             self.setToolTip(self.text())
 
     def _fill_menu(self):
@@ -393,12 +407,13 @@ class DocumentBuilderPage(QWidget):
         add_button.clicked.connect(
             lambda: self._add_aa_field(dialog, template["id"], refresh_fields)
         )
-        layout.addWidget(add_button, alignment=Qt.AlignmentFlag.AlignLeft)
         close_button = QPushButton("Закрыть")
         close_button.setObjectName("secondaryBtn")
         close_button.clicked.connect(dialog.accept)
         footer = QHBoxLayout()
+        footer.setSpacing(10)
         footer.addStretch()
+        footer.addWidget(add_button)
         footer.addWidget(close_button)
         layout.addLayout(footer)
         dialog.exec()
